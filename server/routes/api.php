@@ -25,8 +25,9 @@ Route::get('test', fn () => response(['message' => 'Test'], 200));
 
 Route::apiResource('admins', AdminController::class);
 
-// Recipients for the messaging app's Send To picker: `?audience=all`
-// returns every reader, `?audience=lagging` only the behind-schedule ones.
+// Recipients for the messaging app's Send To picker: `all` returns every
+// reader, `lagging` returns behind-schedule readers, and `church` returns
+// only readers marked as church members.
 Route::get('messaging/readers', [MessagingController::class, 'readers'])->name('messaging.readers');
 
 Route::get('readers/by-chat/{chatId}', [ReaderController::class, 'showByChatId']);

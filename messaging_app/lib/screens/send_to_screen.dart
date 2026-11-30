@@ -23,7 +23,7 @@ typedef SendModalProgress = ({
 });
 
 /// Recipient chooser opened from the main screen's Send button.
-/// Once an audience option is picked, the Send button asks the server for
+/// Once a supported audience is picked, the Send button asks the server for
 /// that audience and then dispatches the draft to every returned reader
 /// over SMS, silently in the background.
 class SendToScreen extends StatefulWidget {
@@ -42,6 +42,7 @@ class _SendToScreenState extends State<SendToScreen> {
     (icon: Icons.groups, label: 'All Readers', value: 'all'),
     (icon: Icons.trending_down, label: 'Lagging Readers', value: 'lagging'),
     (icon: Icons.star_outline, label: 'Group Leaders', value: 'leaders'),
+    (icon: Icons.church, label: 'Church Members', value: 'church'),
   ];
 
   /// What the progress modal shows before anything is fetched.
@@ -83,7 +84,10 @@ class _SendToScreenState extends State<SendToScreen> {
       _progress.value = _progressAtRest;
       _openProgressModal();
 
-      final readers = await _fetchRecipients(option);
+      final readers = await _fetchRecipients(
+        audience: option.value,
+        label: option.label,
+      );
       if (readers == null) {
         // Popping with null keeps the draft on the main screen.
         _closeProgressModal();
@@ -149,22 +153,23 @@ class _SendToScreenState extends State<SendToScreen> {
 
   /// Ask the server for the chosen audience. Returns null when the API is
   /// unreachable so the caller knows nothing was dispatched.
-  Future<List<ReaderRecipient>?> _fetchRecipients(
-    ({IconData icon, String label, String value}) option,
-  ) async {
+  Future<List<ReaderRecipient>?> _fetchRecipients({
+    required String audience,
+    required String label,
+  }) async {
     try {
       final response = await http
           .get(
             Uri.parse(
               '$apiUrl/messaging/readers',
-            ).replace(queryParameters: {'audience': option.value}),
+            ).replace(queryParameters: {'audience': audience}),
             headers: {'Accept': 'application/json'},
           )
           .timeout(const Duration(seconds: 10));
 
       if (response.statusCode == 200) {
         final readers = jsonDecode(response.body) as List;
-        debugPrint('Got ${readers.length} readers for ${option.label}.');
+        debugPrint('Got ${readers.length} readers for $label.');
         return readers
             .whereType<Map<String, dynamic>>()
             .map(
@@ -178,7 +183,7 @@ class _SendToScreenState extends State<SendToScreen> {
       }
 
       debugPrint(
-        'Messaging API answered HTTP ${response.statusCode} for ${option.label}.',
+        'Messaging API answered HTTP ${response.statusCode} for $label.',
       );
     } catch (error) {
       debugPrint('Could not reach the messaging API: $error');

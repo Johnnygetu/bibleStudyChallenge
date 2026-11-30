@@ -13,10 +13,10 @@ class MessagingController extends Controller
      * Recipients for the mobile app's Send To picker.
      *
      * The app asks for an audience: `all` returns every reader, `lagging`
-     * returns only the readers whose reading position is behind the current
-     * plan's schedule. Both lists carry the same recipient columns, and the
-     * lagging list adds how far behind each reader sits so the message can
-     * quote the gap.
+     * returns readers behind the current plan's schedule, and `church`
+     * returns only readers marked as church members. The lagging list also
+     * carries how far behind each reader sits so the message can quote the
+     * gap.
      *
      * With demo mode on (IS_DEMO_MODE), whatever the audience asks for, the
      * picker answers with the tester chat ids of the reader app's
@@ -26,7 +26,7 @@ class MessagingController extends Controller
     public function readers(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'audience' => 'nullable|string|in:all,lagging',
+            'audience' => 'nullable|string|in:all,lagging,church',
         ]);
 
         if (config('demo.enabled')) {
@@ -35,6 +35,7 @@ class MessagingController extends Controller
 
         return response()->json(match ($data['audience'] ?? 'all') {
             'lagging' => $this->laggingReaders(),
+            'church' => $this->churchMembers(),
             default => $this->allReaders(),
         });
     }
@@ -62,6 +63,18 @@ class MessagingController extends Controller
     private function allReaders(): array
     {
         return Reader::orderBy('name')
+            ->get()
+            ->map(fn (Reader $reader) => $this->recipientColumns($reader))
+            ->all();
+    }
+
+    /**
+     * Readers explicitly marked as church members.
+     */
+    private function churchMembers(): array
+    {
+        return Reader::where('is_church_member', true)
+            ->orderBy('name')
             ->get()
             ->map(fn (Reader $reader) => $this->recipientColumns($reader))
             ->all();

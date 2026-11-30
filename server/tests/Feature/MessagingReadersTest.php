@@ -89,6 +89,26 @@ class MessagingReadersTest extends TestCase
             ]);
     }
 
+    public function test_church_returns_only_readers_marked_as_church_members(): void
+    {
+        $member = $this->makeReader('Alice Zodiac', 111);
+        $member->update(['is_church_member' => true]);
+        $nonMember = $this->makeReader('Bob Aardvark', 222);
+        $nonMember->update(['is_church_member' => false]);
+        $this->makeReader('Cora Unknown', 333);
+
+        $this->getJson('/api/messaging/readers?audience=church')
+            ->assertStatus(200)
+            ->assertExactJson([
+                [
+                    'id' => $member->id,
+                    'name' => 'Alice Zodiac',
+                    'phone_number' => $member->phone_number,
+                    'chat_id' => 111,
+                ],
+            ]);
+    }
+
     public function test_a_request_without_an_audience_defaults_to_all(): void
     {
         $this->makePlan(now()->toDateString());
@@ -175,6 +195,10 @@ class MessagingReadersTest extends TestCase
 
         // The audience is ignored in demo mode: testers alone, every time.
         $this->getJson('/api/messaging/readers?audience=lagging')
+            ->assertStatus(200)
+            ->assertExactJson($expect);
+
+        $this->getJson('/api/messaging/readers?audience=church')
             ->assertStatus(200)
             ->assertExactJson($expect);
     }
