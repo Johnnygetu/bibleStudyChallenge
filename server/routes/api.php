@@ -33,6 +33,7 @@ Route::get('messaging/readers', [MessagingController::class, 'readers'])->name('
 Route::get('readers/by-chat/{chatId}', [ReaderController::class, 'showByChatId']);
 Route::get('readers/early-progress', [ReaderController::class, 'earlyProgressReaders'])->name('readers.early-progress');
 Route::apiResource('readers', ReaderController::class);
+Route::get('readers/{reader}/group', [GroupController::class, 'readerGroup'])->name('readers.group');
 Route::get('questions/by-chapters', [QuestionController::class, 'byChapters'])->name('questions.by-chapters');
 Route::get('book-chapters', [BookChapterController::class, 'index'])->name('book-chapters.index');
 Route::post('questions/bulk', [QuestionController::class, 'bulkStore'])->name('questions.bulk');

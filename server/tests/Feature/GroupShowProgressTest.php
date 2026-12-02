@@ -69,4 +69,47 @@ class GroupShowProgressTest extends TestCase
             ->assertJsonPath('readers.0.days_done', 0)
             ->assertJsonPath('readers.0.total_days', 0);
     }
+
+    public function test_a_reader_can_fetch_their_group_without_private_member_details(): void
+    {
+        $this->makePlan(now()->toDateString(), 2);
+
+        $group = Group::create(['name' => 'Group 1']);
+        $leader = Reader::create([
+            'name' => 'Jane Doe',
+            'phone_number' => '+251911111101',
+            'chat_id' => 12345,
+        ]);
+        $member = Reader::create([
+            'name' => 'John Roe',
+            'phone_number' => '+251911111102',
+        ]);
+        $group->readers()->attach($member->id);
+        $group->readers()->attach($leader->id, ['is_leader' => true]);
+        $leader->studyDays()->create([
+            'last_studied_chapter_id' => BookChapter::first()->id,
+        ]);
+
+        $response = $this->getJson("/api/readers/{$member->id}/group")
+            ->assertStatus(200)
+            ->assertJsonPath('id', $group->id)
+            ->assertJsonMissing(['phone_number' => $leader->phone_number])
+            ->assertJsonMissing(['chat_id' => $leader->chat_id]);
+
+        $leaderRow = collect($response->json('readers'))->firstWhere('id', $leader->id);
+        $this->assertSame(1, $leaderRow['days_done']);
+        $this->assertSame(2, $leaderRow['total_days']);
+        $this->assertTrue((bool) $leaderRow['pivot']['is_leader']);
+    }
+
+    public function test_a_reader_without_a_group_gets_a_null_group(): void
+    {
+        $reader = Reader::create([
+            'name' => 'Jane Doe',
+            'phone_number' => '+251911111101',
+        ]);
+
+        $this->getJson("/api/readers/{$reader->id}/group")
+            ->assertNoContent();
+    }
 }

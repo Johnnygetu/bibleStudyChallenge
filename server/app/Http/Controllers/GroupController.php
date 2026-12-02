@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Group;
 use App\Models\Plan;
 use App\Models\Reader;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -36,22 +37,34 @@ class GroupController extends Controller
 
     public function show(Group $group)
     {
-        $group->load('readers');
+        return $this->withProgress($group->load('readers'));
+    }
 
-        // Attach each member's completed-day progress so the roster can show
-        // a compact "Progress X of Y" indicator next to their name.
+    public function readerGroup(Reader $reader): JsonResponse
+    {
+        $group = $reader->groups()->with('readers:id,name')->first();
+
+        if (! $group) {
+            return response()->json(null, 204);
+        }
+
+        return response()->json($this->withProgress($group));
+    }
+
+    private function withProgress(Group $group): Group
+    {
         $plan = Plan::current();
         $totalDays = $plan ? $plan->totalDays() : 0;
 
-        $group->readers->each(function (Reader $reader) use ($plan, $totalDays) {
+        $group->readers->each(function (Reader $member) use ($plan, $totalDays) {
             $daysDone = 0;
 
             if ($plan && $totalDays > 0) {
-                $daysDone = min($plan->daysCompletedFor($reader), $totalDays);
+                $daysDone = min($plan->daysCompletedFor($member), $totalDays);
             }
 
-            $reader->setAttribute('days_done', $daysDone);
-            $reader->setAttribute('total_days', $totalDays);
+            $member->setAttribute('days_done', $daysDone);
+            $member->setAttribute('total_days', $totalDays);
         });
 
         return $group;
