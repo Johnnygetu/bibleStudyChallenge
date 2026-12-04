@@ -18,7 +18,6 @@ import { GroupProvider } from "./context/GroupContext.jsx";
 import { ThisWeekProvider } from "./context/ThisWeekContext.jsx";
 import { RegistrationModal } from "./components/RegistrationModal.jsx";
 import { ChurchMembershipModal } from "./components/ChurchMembershipModal.jsx";
-import { canTestFeature } from "./lib/canTestFeature.js";
 // The processing-date test bar is disabled for now — the app uses today's
 // real date only. Re-enable by restoring this import and the <TestDateBar />
 // render below.
@@ -33,11 +32,8 @@ function AppContent() {
     dismissNotice,
     isChurchMember,
     submitChurchMembership,
-    user,
-    telegramUser,
   } = useUserContext();
   const { activeTab, tabs } = useNavigationContext();
-  const hasTestAccess = canTestFeature(user?.chatId || telegramUser?.id);
 
   // Ask the church question only while the reader has not answered it: a null
   // is_church_member means unanswered, true/false means they already chose.
@@ -63,20 +59,17 @@ function AppContent() {
       )}
       <main className="app-main">
         {activeTab === "today" && <TodayScreen />}
-        {activeTab === "week" &&
-          (hasTestAccess ? (
-            <ThisWeekProvider>
-              <ThisWeekScreen />
-            </ThisWeekProvider>
-          ) : (
-            <TodayScreen />
-          ))}
+        {activeTab === "week" && (
+          <ThisWeekProvider>
+            <ThisWeekScreen />
+          </ThisWeekProvider>
+        )}
         {/* Church members alone see the leaderboard; a null or false answer
             falls back to the Today screen. */}
         {activeTab === "leaderboard" &&
           (isChurchMember === true ? <LeaderboardScreen /> : <TodayScreen />)}
         {activeTab === "group" &&
-          (hasTestAccess && isChurchMember === true ? (
+          (isChurchMember === true ? (
             <GroupProvider>
               <GroupScreen />
             </GroupProvider>

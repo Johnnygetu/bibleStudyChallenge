@@ -1,18 +1,16 @@
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { BookOpen, CalendarDays, Trophy, Users, MessageSquare } from "lucide-react";
 import { useUserContext } from "@/context/UserContext";
-import { canTestFeature } from "@/lib/canTestFeature";
 
 // Owns the bottom-nav tab, so App and the screens stay free of state. Each tab
 // carries its own select handler and active flag, which lets the nav button
-// wire `onClick` and `className` straight to the tab object. Test pages are
-// hidden from non-testers; Group also requires church membership.
+// wire `onClick` and `className` straight to the tab object. Group requires
+// church membership.
 export const NavigationContext = createContext(null);
 
 export function NavigationProvider({ children }) {
   const [activeTab, setActiveTab] = useState("today");
-  const { isChurchMember, user, telegramUser } = useUserContext();
-  const hasTestAccess = canTestFeature(user?.chatId || telegramUser?.id);
+  const { isChurchMember } = useUserContext();
 
   const navigate = useCallback((tab) => setActiveTab(tab), []);
 
@@ -57,12 +55,12 @@ export function NavigationProvider({ children }) {
 
     // A null church answer and non-members both keep the church-only tabs hidden.
     return allTabs.filter((tab) => {
-      if (tab.id === "week") return hasTestAccess;
-      if (tab.id === "group") return hasTestAccess && isChurchMember === true;
+      if (tab.id === "week") return true;
+      if (tab.id === "group") return isChurchMember === true;
       if (tab.id === "leaderboard") return isChurchMember === true;
       return true;
     });
-  }, [activeTab, hasTestAccess, isChurchMember]);
+  }, [activeTab, isChurchMember]);
 
   const value = { activeTab, navigate, tabs };
 
