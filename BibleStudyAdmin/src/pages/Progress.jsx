@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Flame, CheckCircle2, ChevronDown, ChevronRight, Calendar, TrendingUp, AlertTriangle, Search, Target, X } from 'lucide-react';
 import { Avatar, ProgressBar, ReaderSkeletonList, ErrorState } from '@/components/ui';
 import { useProgressContext } from '@/context/ProgressContext';
@@ -11,6 +11,10 @@ export default function Progress() {
   const [search, setSearch] = useState('');
   const [adjusting, setAdjusting] = useState(null);
   const [streaking, setStreaking] = useState(null);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   if (error) {
     return (

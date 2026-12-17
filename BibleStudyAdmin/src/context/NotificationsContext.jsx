@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 
 import { apiUrl } from '@/context/apiUrl';
 
@@ -63,10 +63,6 @@ export function NotificationsProvider({ children }) {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    reload();
-  }, [reload]);
 
   // Create a notification. The image is a File, so the request goes out as
   // multipart FormData with the file under `notification_image`. `postTime`

@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 import { isFallingBehind, isOnTrack } from '@/lib/progress';
 
 import { apiUrl } from '@/context/apiUrl';
@@ -76,10 +76,6 @@ export function DashboardProvider({ children }) {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    reload();
-  }, [reload]);
 
   const value = { stats, currentWeek, totalWeeks, recentReaders, loading, error, reload };
 

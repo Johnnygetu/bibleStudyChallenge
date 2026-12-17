@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertCircle, ArrowLeft, Heart, MessageSquare, Trash2, X } from 'lucide-react';
 import { Avatar, ReaderSkeletonList, ErrorState } from '@/components/ui';
 import { usePostsContext } from '@/context/PostsContext';
@@ -13,6 +13,10 @@ export default function Posts({ onNavigate }) {
   // modal, and only the modal's Delete button (with a reason typed) removes
   // the note.
   const [pendingDelete, setPendingDelete] = useState(null);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   return (
     <div className="page stack-lg fade-in">

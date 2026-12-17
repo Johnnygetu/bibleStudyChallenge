@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Flame, Trophy, Crown, User, UsersRound, Users } from 'lucide-react';
 import { Avatar, Skeleton, ErrorState } from '@/components/ui';
 import { useLeaderboardContext } from '@/context/LeaderboardContext';
@@ -11,6 +11,10 @@ const VIEWS = [
 export default function Leaderboard() {
   const { entries, groupEntries, loading, error, reload } = useLeaderboardContext();
   const [view, setView] = useState('personal');
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   if (loading) {
     return (

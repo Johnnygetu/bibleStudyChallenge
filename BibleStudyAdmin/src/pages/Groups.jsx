@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { X, Users, ChevronLeft, ChevronRight, AlertCircle, ArrowLeftRight, Crown, Trash2, TrendingUp } from 'lucide-react';
 import { Avatar, ErrorState, ReaderSkeletonList } from '@/components/ui';
 import { useGroupsContext } from '@/context/GroupsContext';
@@ -20,6 +20,10 @@ export default function Groups() {
   const [swapTarget, setSwapTarget] = useState(null); // member being moved
   const [leaderTarget, setLeaderTarget] = useState(null); // member to promote/demote
   const [deleteTarget, setDeleteTarget] = useState(null); // member to remove from the group
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   // Detail view: one group and its members
   if (selectedId) {

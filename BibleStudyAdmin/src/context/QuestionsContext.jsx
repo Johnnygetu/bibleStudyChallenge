@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 
 import { apiUrl } from '@/context/apiUrl';
 
@@ -75,10 +75,6 @@ export function QuestionsProvider({ children }) {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    reload();
-  }, [reload]);
 
   function buildPayload({ book, chapter, questionText, options, correctOption, reference }) {
     return JSON.stringify({

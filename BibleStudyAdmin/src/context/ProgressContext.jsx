@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 
 import { apiUrl } from '@/context/apiUrl';
 
@@ -134,10 +134,6 @@ export function ProgressProvider({ children }) {
     }
 
     await reload();
-  }, [reload]);
-
-  useEffect(() => {
-    reload();
   }, [reload]);
 
   const value = { data, loading, error, reload, planId, chapters, setProgress, setStreak };

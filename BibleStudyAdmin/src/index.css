@@ -238,6 +238,64 @@ ol {
   position: relative;
 }
 
+.access-state {
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: 28rem;
+  margin-inline: auto;
+  padding: max(2rem, env(safe-area-inset-top)) 1.5rem max(2rem, env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  background: var(--ink-950);
+  text-align: center;
+}
+
+.access-content {
+  width: min(100%, 24rem);
+}
+
+.access-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-bottom: 3.5rem;
+  text-align: start;
+}
+
+.access-symbol {
+  width: 3.75rem;
+  height: 3.75rem;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 1.5rem;
+  border-radius: 1rem;
+  background: var(--primary-50);
+  color: var(--primary-400);
+}
+
+.access-title {
+  margin: 0 0 0.875rem;
+  color: var(--primary-400);
+  font-family: var(--font-serif);
+  font-size: clamp(2rem, 8vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.access-message {
+  max-width: 30ch;
+  margin: 0 auto;
+  color: var(--ink-400);
+  font-size: 1rem;
+  line-height: 1.65;
+}
+
+.access-state > .access-message {
+  align-self: center;
+}
+
 .app-header {
   position: sticky;
   top: 0;

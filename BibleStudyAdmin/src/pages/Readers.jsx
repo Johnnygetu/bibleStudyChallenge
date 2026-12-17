@@ -34,6 +34,10 @@ export default function Readers() {
   } = useUsersContext();
   const [search, setSearch] = useState('');
 
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
   const [editing, setEditing] = useState(null);
   const [menuFor, setMenuFor] = useState(null);
   // Reader whose "Assign group" picker is open, null otherwise.
@@ -303,9 +307,13 @@ export default function Readers() {
 }
 
 function AssignGroupModal({ reader, onClose, onAssigned }) {
-  const { groups, loading, addMember } = useGroupsContext();
+  const { groups, loading, reload, addMember } = useGroupsContext();
   const [savingId, setSavingId] = useState(null);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   async function pick(group) {
     setSavingId(group.id);

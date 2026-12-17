@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 
 import { apiUrl } from '@/context/apiUrl';
 
@@ -30,10 +30,6 @@ export function GroupsProvider({ children }) {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    reload();
-  }, [reload]);
 
   // Create a group. Throws so the form can show why it failed.
   const addGroup = useCallback(async ({ name }) => {

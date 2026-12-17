@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 
 import { apiUrl } from '@/context/apiUrl';
 
@@ -79,10 +79,6 @@ export function PostsProvider({ children }) {
       setLoading(false);
     }
   }, []);
-
-  useEffect(() => {
-    reload();
-  }, [reload]);
 
   // Removes a note through DELETE /admin/posts/{id} — a dedicated admin
   // route, unlike the reader app's own-post-only DELETE /posts/{id}. The

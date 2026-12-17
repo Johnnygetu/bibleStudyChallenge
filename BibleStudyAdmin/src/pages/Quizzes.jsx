@@ -14,6 +14,10 @@ export default function Quizzes() {
   const [expandedChapter, setExpandedChapter] = useState(null);
   const [editing, setEditing] = useState(null);
 
+  useEffect(() => {
+    reload();
+  }, [reload]);
+
   // The bulk import is a second view of this page rather than another bottom-nav
   // tab, so the shell and the highlighted "Quizzes" tab stay put while it's open.
   if (view === 'bulk') {

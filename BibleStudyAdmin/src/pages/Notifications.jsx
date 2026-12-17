@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -60,6 +60,10 @@ export default function Notifications({ onNavigate }) {
   const { notifications, loading, error, reload, deleteNotification } = useNotificationsContext();
   const [adding, setAdding] = useState(false);
   const [actionError, setActionError] = useState('');
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   // Delete is only offered for pending rows. The server enforces this too, so
   // a refused delete restores the row and reports why inline.
