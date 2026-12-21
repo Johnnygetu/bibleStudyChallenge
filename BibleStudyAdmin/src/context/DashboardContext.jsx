@@ -12,6 +12,9 @@ export function DashboardProvider({ children }) {
   const [stats, setStats] = useState(null);
   const [currentWeek, setCurrentWeek] = useState(1);
   const [totalWeeks, setTotalWeeks] = useState(26);
+  const [plan, setPlan] = useState(null);
+  const [pauseSaving, setPauseSaving] = useState(false);
+  const [pauseError, setPauseError] = useState(null);
   const [recentReaders, setRecentReaders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -27,6 +30,7 @@ export function DashboardProvider({ children }) {
         throw new Error(`The server responded with ${response.status}.`);
       }
       const data = await response.json();
+      setPlan(data.plan ?? null);
 
       // Track stats (on track / falling behind) aren't recorded by the
       // server yet — derive them from the dummy readers for now.
@@ -65,11 +69,58 @@ export function DashboardProvider({ children }) {
     }
   }, []);
 
+  const setPlanPaused = useCallback(async (paused) => {
+    if (!plan || pauseSaving) return;
+
+    setPauseSaving(true);
+    setPauseError(null);
+    try {
+      const response = await fetch(`${apiUrl}/plans/${plan.id}/pause`, {
+        method: 'PATCH',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ paused }),
+      });
+      if (!response.ok) {
+        throw new Error(`The server responded with ${response.status}.`);
+      }
+
+      const data = await response.json();
+      setPlan((current) => ({
+        ...current,
+        paused: data.paused,
+        pause_start_date: data.pause?.start_date ?? null,
+        pause_days: data.pause?.days ?? 0,
+      }));
+      setCurrentWeek(data.current_week);
+      setTotalWeeks(data.total_weeks);
+    } catch (err) {
+      console.error('Failed to update plan pause:', err);
+      setPauseError(`Could not ${paused ? 'pause' : 'resume'} the reading plan. Try again.`);
+    } finally {
+      setPauseSaving(false);
+    }
+  }, [plan, pauseSaving]);
+
   useEffect(() => {
     reload();
   }, [reload]);
 
-  const value = { stats, currentWeek, totalWeeks, recentReaders, loading, error, reload };
+  const value = {
+    stats,
+    currentWeek,
+    totalWeeks,
+    plan,
+    pauseSaving,
+    pauseError,
+    setPlanPaused,
+    recentReaders,
+    loading,
+    error,
+    reload,
+  };
 
   return <DashboardContext.Provider value={value}>{children}</DashboardContext.Provider>;
 }

@@ -31,3 +31,4 @@ Route::post('readers/{reader}/scores', [ReaderController::class, 'storeScore'])-
 
 Route::get('plans/{plan}/schedule', [PlanController::class, 'schedule']);
 Route::patch('plans/{plan}/daily-verse-limit', [PlanController::class, 'updateDailyVerseLimit']);
+Route::patch('plans/{plan}/pause', [PlanController::class, 'setPaused']);

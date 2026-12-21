@@ -1,9 +1,21 @@
-import { Users, TrendingUp, HelpCircle, Flame, AlertTriangle, BookOpen, UsersRound } from 'lucide-react';
+import { Users, TrendingUp, HelpCircle, Flame, AlertTriangle, BookOpen, UsersRound, Pause, Play } from 'lucide-react';
 import { Avatar, Skeleton, ReaderSkeletonList, ErrorState } from '@/components/ui';
 import { useDashboardContext } from '@/context/DashboardContext';
 
 export default function Dashboard({ onNavigate }) {
-  const { stats, currentWeek, totalWeeks, recentReaders, loading, error, reload } = useDashboardContext();
+  const {
+    stats,
+    currentWeek,
+    totalWeeks,
+    plan,
+    pauseSaving,
+    pauseError,
+    setPlanPaused,
+    recentReaders,
+    loading,
+    error,
+    reload,
+  } = useDashboardContext();
 
   if (error) {
     return (
@@ -72,6 +84,39 @@ export default function Dashboard({ onNavigate }) {
           </div>
         </div>
       </div>
+
+      {plan && (
+        <section className={`plan-pause${plan.paused ? ' is-paused' : ''}`} aria-label="Reading plan pause">
+          <div className="plan-pause-icon" aria-hidden="true">
+            {plan.paused ? <Pause className="icon-20" /> : <Play className="icon-20" />}
+          </div>
+          <div className="plan-pause-copy" aria-live="polite" aria-atomic="true">
+            <h2 className="plan-pause-title">
+              {plan.paused ? 'Reading plan paused' : 'Reading plan active'}
+            </h2>
+            <p className="plan-pause-detail">
+              {plan.paused
+                ? `Paused since ${new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${plan.pause_start_date}T00:00:00Z`))} · ${plan.pause_days} ${plan.pause_days === 1 ? 'day' : 'days'}`
+                : 'Daily readings are moving forward for everyone.'}
+            </p>
+            {pauseError && (
+              <p className="plan-pause-error" role="alert" aria-live="polite">
+                {pauseError}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            className="plan-pause-action"
+            aria-pressed={plan.paused}
+            aria-busy={pauseSaving}
+            disabled={pauseSaving}
+            onClick={() => setPlanPaused(!plan.paused)}
+          >
+            {pauseSaving ? 'Saving…' : plan.paused ? 'Resume plan' : 'Pause plan'}
+          </button>
+        </section>
+      )}
 
       {/* Stat cards */}
       <div className="grid-2">

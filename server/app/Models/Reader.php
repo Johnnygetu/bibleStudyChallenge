@@ -12,7 +12,20 @@ class Reader extends Model
         'phone_number',
         'name',
         'chat_id',
+        'paused',
     ];
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'paused' => 'boolean',
+        ];
+    }
 
     /**
      * Groups this reader belongs to.
