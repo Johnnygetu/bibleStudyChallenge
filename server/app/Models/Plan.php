@@ -31,6 +31,11 @@ class Plan extends Model
         return $this->hasMany(Order::class);
     }
 
+    public function pauses(): HasMany
+    {
+        return $this->hasMany(PlanPause::class);
+    }
+
     /**
      * The plan that is in effect today: the most recently started one, or the
      * newest plan when none has started yet (a challenge queued up ahead of
@@ -302,7 +307,7 @@ class Plan extends Model
             }
         }
 
-        $daysElapsed = $this->starting_day->startOfDay()->diffInDays(now()->startOfDay()) + 1;
+        $daysElapsed = $this->elapsedReadingDays();
 
         if ($daysElapsed < 1) {
             return [
@@ -358,6 +363,65 @@ class Plan extends Model
             'lagging_chapters' => $missedOrders->count(),
             'lagging_verses' => $missedOrders->sum(fn ($o) => $o->chapter->num_verses),
         ];
+    }
+
+    public function elapsedReadingDays(): int
+    {
+        $startDate = $this->starting_day->copy()->startOfDay();
+        $today = now()->startOfDay();
+
+        if ($today->lessThan($startDate)) {
+            return 0;
+        }
+
+        $daysElapsed = (int) $startDate->diffInDays($today) + 1;
+        $pauses = $this->pauses()
+            ->whereDate('start_date', '<=', $today->toDateString())
+            ->where(function ($query) use ($startDate) {
+                $query->whereNull('end_date')
+                    ->orWhereDate('end_date', '>=', $startDate->toDateString());
+            })
+            ->orderBy('start_date')
+            ->orderBy('end_date')
+            ->get(['start_date', 'end_date']);
+
+        $pausedDays = 0;
+        $rangeStart = null;
+        $rangeEnd = null;
+
+        foreach ($pauses as $pause) {
+            $pauseStart = $pause->start_date->greaterThan($startDate)
+                ? $pause->start_date->copy()
+                : $startDate->copy();
+            $pauseEnd = $pause->end_date && $pause->end_date->lessThan($today)
+                ? $pause->end_date->copy()
+                : $today->copy();
+
+            if ($rangeStart === null) {
+                $rangeStart = $pauseStart;
+                $rangeEnd = $pauseEnd;
+
+                continue;
+            }
+
+            if ($pauseStart->greaterThan($rangeEnd->copy()->addDay())) {
+                $pausedDays += (int) $rangeStart->diffInDays($rangeEnd) + 1;
+                $rangeStart = $pauseStart;
+                $rangeEnd = $pauseEnd;
+
+                continue;
+            }
+
+            if ($pauseEnd->greaterThan($rangeEnd)) {
+                $rangeEnd = $pauseEnd;
+            }
+        }
+
+        if ($rangeStart !== null) {
+            $pausedDays += (int) $rangeStart->diffInDays($rangeEnd) + 1;
+        }
+
+        return max(0, $daysElapsed - $pausedDays);
     }
 
     /**

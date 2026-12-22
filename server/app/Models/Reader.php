@@ -12,12 +12,20 @@ class Reader extends Model
         'phone_number',
         'name',
         'chat_id',
-        'is_church_member',
+        'paused',
     ];
 
-    protected $casts = [
-        'is_church_member' => 'boolean',
-    ];
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'paused' => 'boolean',
+        ];
+    }
 
     /**
      * Groups this reader belongs to.

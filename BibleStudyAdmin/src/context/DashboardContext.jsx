@@ -12,6 +12,9 @@ export function DashboardProvider({ children }) {
   const [stats, setStats] = useState(null);
   const [currentWeek, setCurrentWeek] = useState(1);
   const [totalWeeks, setTotalWeeks] = useState(26);
+  const [plan, setPlan] = useState(null);
+  const [pauseSaving, setPauseSaving] = useState(false);
+  const [pauseError, setPauseError] = useState(null);
   const [recentReaders, setRecentReaders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);

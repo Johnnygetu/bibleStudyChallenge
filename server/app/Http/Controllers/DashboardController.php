@@ -6,7 +6,6 @@ use App\Models\Group;
 use App\Models\Plan;
 use App\Models\Question;
 use App\Models\Reader;
-use Carbon\Carbon;
 
 class DashboardController extends Controller
 {
@@ -21,15 +20,23 @@ class DashboardController extends Controller
 
         $currentWeek = null;
         $totalWeeks = null;
+        $planPause = null;
 
         if ($plan) {
             $totalDays = count($plan->getSchedule());
             $totalWeeks = max(1, (int) ceil($totalDays / 7));
-            $start = Carbon::parse($plan->starting_day)->startOfDay();
-            $daysElapsed = (int) floor(
-                (now()->startOfDay()->getTimestamp() - $start->getTimestamp()) / 86400
-            );
-            $currentWeek = min($totalWeeks, max(1, intdiv($daysElapsed, 7) + 1));
+            $daysElapsed = $plan->elapsedReadingDays();
+            $currentWeek = min($totalWeeks, max(1, intdiv(max(0, $daysElapsed - 1), 7) + 1));
+            $activePause = $plan->pauses()->whereNull('end_date')->latest('start_date')->first();
+
+            $planPause = [
+                'id' => $plan->id,
+                'paused' => $activePause !== null,
+                'pause_start_date' => $activePause?->start_date->toDateString(),
+                'pause_days' => $activePause
+                    ? (int) $activePause->start_date->diffInDays(today()) + 1
+                    : 0,
+            ];
         }
 
         return response([
@@ -41,6 +48,7 @@ class DashboardController extends Controller
             'total_groups' => Group::count(),
             'current_week' => $currentWeek,
             'total_weeks' => $totalWeeks,
+            'plan' => $planPause,
             'recent_readers' => Reader::latest('created_at')
                 ->take(5)
                 ->get()

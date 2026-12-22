@@ -81,6 +81,7 @@ Route::post('streaks/reset-missed', StreakResetController::class)->name('streaks
 Route::get('plans/{plan}/schedule', [PlanController::class, 'schedule']);
 Route::get('plans/{plan}/orders', [PlanController::class, 'orders']);
 Route::patch('plans/{plan}/daily-verse-limit', [PlanController::class, 'updateDailyVerseLimit']);
+Route::patch('plans/{plan}/pause', [PlanController::class, 'setPaused']);
 
 // Daily broadcast: every reader gets today's reading over Telegram.
 Route::post('telegram/daily-readings', DailyReadingBroadcastController::class)->name('telegram.daily-readings');
