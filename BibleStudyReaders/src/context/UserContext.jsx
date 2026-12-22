@@ -22,6 +22,20 @@ function loadStoredUser() {
   }
 }
 
+// Maps the server's Reader model JSON to the account shape saved on this
+// device — the same shape registration itself stores.
+function readerToStoredUser(reader) {
+  return {
+    id: reader.id,
+    fullName: (reader.name ?? "").trim(),
+    phone: reader.phone_number ?? "",
+    chatId: reader.chat_id != null ? String(reader.chat_id) : "",
+    // null means the church question has not been answered yet; the reader app
+    // uses that to decide whether to ask.
+    isChurchMember: reader.is_church_member ?? null,
+  };
+}
+
 function composeFullName(telegramUser) {
   if (!telegramUser) return "";
   return `${telegramUser.first_name ?? ""} ${telegramUser.last_name ?? ""}`.trim();
@@ -179,12 +193,144 @@ export function UserProvider({ children }) {
     const savedChatId = payload?.chat_id != null ? String(payload.chat_id) : "";
     if (chatId && !savedChatId) syncedChatIds.current.add(chatId);
 
-    const next = { id: payload?.id, fullName, phone, chatId: savedChatId };
+    const next = {
+      id: payload?.id,
+      fullName,
+      phone,
+      chatId: savedChatId,
+      isChurchMember: payload?.is_church_member ?? null,
+    };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
     setUser(next);
     setNotice("You're registered! Welcome to the Bible Study Challenge.");
     return next;
   };
+
+  // Installs a server reader as this device's account — only when the device
+  // holds none. Shared by the automatic first-launch restore below and the
+  // registration modal's manual "Fetch account" button.
+  const restoreReader = useCallback((reader) => {
+    setUser((prev) => {
+      if (prev) return prev;
+      const next = readerToStoredUser(reader);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  // Pulls the church flag from a freshly fetched reader into the stored
+  // account, so an answer the server already holds (the reader answered on
+  // another device, or the Telegram group sweep set it) silences the question
+  // here too. A server null means "not answered" and never overwrites a value
+  // this device is holding.
+  const syncChurchMembership = useCallback((reader) => {
+    const serverValue = reader.is_church_member;
+    if (serverValue == null) return;
+
+    setUser((prev) => {
+      if (!prev || prev.isChurchMember === serverValue) return prev;
+      const next = { ...prev, isChurchMember: serverValue };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      return next;
+    });
+  }, []);
+
+  // Manual account lookup behind the modal's "Fetch account" button: the chat
+  // id is matched against the server's readers and a match becomes this
+  // device's account. Returns a tri-state for the modal to render:
+  // "restored" (a match is now active — the modal unmounts), "not-found"
+  // (no reader with this chat id), or "error" (message for the person).
+  const restoreByChat = useCallback(async () => {
+    if (!apiUrl) {
+      return {
+        status: "error",
+        message:
+          "The server address is not configured. Set VITE_API_URL to the public Laravel API base URL ending in /api, then rebuild the reader app.",
+      };
+    }
+
+    const chatId = telegramUser?.id ? String(telegramUser.id) : "";
+    if (!chatId) {
+      // Telegram is still hydrating, or the launch carried no user at all.
+      // Outside Telegram the chat id can never arrive, so the reply is an
+      // instruction rather than a "try again".
+      if (telegramStatus === "loading") {
+        return {
+          status: "error",
+          message:
+            "Still connecting to Telegram — tap Fetch account again in a moment.",
+        };
+      }
+      return {
+        status: "error",
+        message:
+          "Open this app from its Telegram link so your Telegram account can be looked up.",
+      };
+    }
+
+    try {
+      const res = await fetch(`${apiUrl}/readers/by-chat/${chatId}`, {
+        headers: { Accept: "application/json" },
+      });
+      const reader = await res.json().catch(() => null);
+
+      if (res.status === 404) {
+        return { status: "not-found" };
+      }
+      if (!res.ok) {
+        return {
+          status: "error",
+          message:
+            "The server could not complete the lookup. Please try again shortly.",
+        };
+      }
+      if (!reader?.id) {
+        return { status: "not-found" };
+      }
+
+      restoreReader(reader);
+      setNotice("Welcome back! Your account is restored.");
+      return { status: "restored" };
+    } catch {
+      return {
+        status: "error",
+        message:
+          "We could not reach the server. Check your connection and try again.",
+      };
+    }
+  }, [apiUrl, telegramStatus, telegramUser, restoreReader]);
+
+  // Fetches the Reader model using the chat id when the app first runs. A
+  // "not found" is NOT treated as a stale device: a chat id the server does
+  // not know also belongs to accounts created without one (registered outside
+  // Telegram, or whose chat-id attach never landed), and wiping here would
+  // lock those readers out for good now that registration is closed. Instead:
+  // - When a Reader comes back and this device holds no account, restore it —
+  //   the chat id is the way back in ("open the app from your Telegram link").
+  // - When this device already holds an account, keep it; the chat-id sync
+  //   below links the id up server-side if it is still missing there.
+  useEffect(() => {
+    const chatId = telegramUser?.id ? String(telegramUser.id) : "";
+    if (!chatId || !apiUrl) return;
+
+    let cancelled = false;
+
+    fetch(`${apiUrl}/readers/by-chat/${chatId}`, {
+      headers: { Accept: "application/json" },
+    })
+      .then(async (res) => {
+        if (cancelled || !res.ok) return;
+        const reader = await res.json().catch(() => null);
+        if (cancelled || !reader?.id) return;
+        restoreReader(reader);
+        syncChurchMembership(reader);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [apiUrl, telegramUser, restoreReader, syncChurchMembership]);
 
   // A chat id the registration missed (it was still loading, or the account
   // was made outside Telegram) is attached silently on the first launch that
@@ -217,6 +363,45 @@ export function UserProvider({ children }) {
         // Registration already succeeded without the chat id — nothing to do.
       });
   }, [telegramUser, user, apiUrl]);
+
+  // Records the reader's own answer to the church membership question
+  // (is_church_member). The stored flag only flips once the server has the
+  // answer, so the question keeps coming back until it is stored — and a
+  // failed save leaves the modal up for another try.
+  const submitChurchMembership = useCallback(
+    async (isMember) => {
+      if (!apiUrl || !user?.id) {
+        return { status: "error" };
+      }
+
+      try {
+        const res = await fetch(`${apiUrl}/readers/${user.id}/set-church-membership`, {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify({ is_church_member: isMember }),
+        });
+
+        if (!res.ok) {
+          return { status: "error" };
+        }
+
+        setUser((prev) => {
+          if (!prev) return prev;
+          const next = { ...prev, isChurchMember: isMember };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          return next;
+        });
+
+        return { status: "saved" };
+      } catch {
+        return { status: "error" };
+      }
+    },
+    [apiUrl, user]
+  );
 
   // -------------------------------------------------------------------------
   // Registration form
@@ -293,6 +478,9 @@ export function UserProvider({ children }) {
     dismissNotice,
     suggestedName,
     register,
+    restoreByChat,
+    isChurchMember: user?.isChurchMember ?? null,
+    submitChurchMembership,
     registrationForm,
     setRegistrationField,
     submitRegistration,

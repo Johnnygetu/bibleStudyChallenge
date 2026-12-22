@@ -1,12 +1,15 @@
-import { useState } from 'react';
-import { LayoutDashboard, Users, UsersRound, TrendingUp, HelpCircle, Trophy } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { LayoutDashboard, Users, UsersRound, TrendingUp, HelpCircle, Trophy, ShieldAlert } from 'lucide-react';
 import ayatLogo from '@/assets/ayat-logo.png';
+import { canTestFeature } from '@/lib/canTestFeature';
 import Dashboard from '@/pages/Dashboard.jsx';
 import Readers from '@/pages/Readers.jsx';
 import Groups from '@/pages/Groups.jsx';
 import Progress from '@/pages/Progress.jsx';
 import Quizzes from '@/pages/Quizzes.jsx';
 import Leaderboard from '@/pages/Leaderboard.jsx';
+import Posts from '@/pages/Posts.jsx';
+import Notifications from '@/pages/Notifications.jsx';
 import AppProviders from '@/context/AppProviders';
 
 const tabs = [
@@ -19,7 +22,67 @@ const tabs = [
 ];
 
 export default function App() {
+  const [telegramId, setTelegramId] = useState(null);
+  const [identityReady, setIdentityReady] = useState(false);
   const [activeTab, setActiveTab] = useState('dashboard');
+
+  useEffect(() => {
+    const startedAt = Date.now();
+    const timer = window.setInterval(() => {
+      const id = window.Telegram?.WebApp?.initDataUnsafe?.user?.id;
+      if (id != null || Date.now() - startedAt >= 3000) {
+        setTelegramId(id ?? null);
+        setIdentityReady(true);
+        window.clearInterval(timer);
+      }
+    }, 50);
+
+    return () => window.clearInterval(timer);
+  }, []);
+
+  if (!identityReady) {
+    return (
+      <main className="access-state" role="status">
+        <p className="access-message">Checking Telegram access…</p>
+      </main>
+    );
+  }
+
+  if (!canTestFeature(telegramId)) {
+    return (
+      <main className="access-state" aria-labelledby="access-title">
+        <div className="access-content">
+          <div className="access-brand">
+            <div
+              className="brand-logo"
+              style={{
+                WebkitMaskImage: `url(${ayatLogo})`,
+                WebkitMaskSize: 'contain',
+                WebkitMaskRepeat: 'no-repeat',
+                WebkitMaskPosition: 'center',
+                maskImage: `url(${ayatLogo})`,
+                maskSize: 'contain',
+                maskRepeat: 'no-repeat',
+                maskPosition: 'center',
+              }}
+              aria-hidden="true"
+            />
+            <div>
+              <p className="brand-title">Ayat Mekane Eyesus</p>
+              <p className="brand-sub">Admin Panel</p>
+            </div>
+          </div>
+          <div className="access-symbol" aria-hidden="true">
+            <ShieldAlert size={28} strokeWidth={1.8} />
+          </div>
+          <h1 id="access-title" className="access-title">Something went wrong</h1>
+          <p className="access-message" role="status">
+            Please try again later.
+          </p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <AppProviders>
@@ -57,6 +120,8 @@ export default function App() {
           {activeTab === 'progress' && <Progress />}
           {activeTab === 'quizzes' && <Quizzes />}
           {activeTab === 'leaderboard' && <Leaderboard />}
+          {activeTab === 'posts' && <Posts onNavigate={setActiveTab} />}
+          {activeTab === 'notifications' && <Notifications onNavigate={setActiveTab} />}
         </main>
 
         {/* Bottom Navigation */}

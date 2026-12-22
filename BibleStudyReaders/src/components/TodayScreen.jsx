@@ -27,12 +27,14 @@ export function TodayScreen() {
     startDateLabel,
     isLoading,
     isSaving,
+    isAddingChapter,
     canSave,
     saveMessage,
     error: readingError,
     reload: reloadReadings,
     toggleChapter,
     saveProgress,
+    addNextChapter,
   } = useReadingContext();
   const {
     quizLoading,
@@ -152,12 +154,6 @@ export function TodayScreen() {
           </div>
         ) : (
         <>
-        {apiMetadata?.is_catch_up_mode && (
-          <div style={{ backgroundColor: 'rgba(255, 165, 0, 0.2)', padding: '8px 12px', borderRadius: '8px', marginBottom: '12px', fontSize: '0.9rem', color: '#e67e22' }}>
-            <strong>Catch-up mode:</strong> We added a few extra verses today to keep you on track!
-          </div>
-        )}
-
         <p className="reading-card__total">
           {apiMetadata
             ? `${todayTotal} chapters total (${apiMetadata.verses_assigned || 0} verses)`
@@ -188,6 +184,19 @@ export function TodayScreen() {
             <p className="reading-card__empty">No chapters are assigned for today.</p>
           )}
         </div>
+
+        {/* Only offered to a reader who is behind the schedule: a reader on
+            track has nothing to add. */}
+        {apiMetadata?.is_catch_up_mode && (
+          <button
+            type="button"
+            className="reading-card__add-chapter"
+            onClick={addNextChapter}
+            disabled={isAddingChapter}
+          >
+            {isAddingChapter ? "Adding..." : "Add 1 chapter"}
+          </button>
+        )}
 
         {/* Only offered when there is something to send — a reader who is
             already caught up has nothing to save. Kept on screen while a save
@@ -311,7 +320,9 @@ export function TodayScreen() {
         </>
       )}
 
-      {/* Top 5 Leaderboard */}
+      {/* Top 5 Leaderboard — hidden for now: the board below the quiz is
+          commented out until the leaderboard ships again.
+
       <div className="card top5">
         <div className="top5__head">
           <div className="top5__head-left">
@@ -352,6 +363,8 @@ export function TodayScreen() {
           ))}
         </div>
       </div>
+
+      */}
     </div>
   );
 }

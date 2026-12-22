@@ -1,13 +1,20 @@
-import { useState } from 'react';
-import { Flame, CheckCircle2, ChevronDown, ChevronRight, Calendar, TrendingUp, AlertTriangle, Search } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Flame, CheckCircle2, ChevronDown, ChevronRight, Calendar, TrendingUp, AlertTriangle, Search, Target, X } from 'lucide-react';
 import { Avatar, ProgressBar, ReaderSkeletonList, ErrorState } from '@/components/ui';
 import { useProgressContext } from '@/context/ProgressContext';
+import { isFallingBehind, isOnTrack } from '@/lib/progress';
 
 export default function Progress() {
-  const { data, loading, error, reload } = useProgressContext();
+  const { data, loading, error, reload, chapters, setProgress, setStreak } = useProgressContext();
   const [expanded, setExpanded] = useState(null);
   const [view, setView] = useState('all');
   const [search, setSearch] = useState('');
+  const [adjusting, setAdjusting] = useState(null);
+  const [streaking, setStreaking] = useState(null);
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   if (error) {
     return (
@@ -22,8 +29,8 @@ export default function Progress() {
       d.reader.name.toLowerCase().includes(search.toLowerCase()) ||
       (d.reader.phone || '').includes(search);
     if (!matchesSearch) return false;
-    if (view === 'ontrack') return d.missedDays <= 2 && d.reader.status === 'active';
-    if (view === 'behind') return d.missedDays > 2 && d.reader.status === 'active';
+    if (view === 'ontrack') return isOnTrack(d.missedDays) && d.reader.status === 'active';
+    if (view === 'behind') return isFallingBehind(d.missedDays) && d.reader.status === 'active';
     return true;
   });
 
@@ -87,7 +94,7 @@ export default function Progress() {
         <div className="list-tight">
           {filtered.map((d) => {
             const isExpanded = expanded === d.reader.id;
-            const isBehind = d.missedDays > 2;
+            const isBehind = isFallingBehind(d.missedDays);
             return (
               <div key={d.reader.id} className="card overflow-hidden">
                 <button
@@ -160,6 +167,20 @@ export default function Progress() {
                     {d.reader.phone && (
                       <div className="details-phone">Phone: {d.reader.phone}</div>
                     )}
+                    <button
+                      onClick={() => setAdjusting(d)}
+                      className="btn-secondary btn-block details-action"
+                    >
+                      <Target className="icon-16" />
+                      Set progress
+                    </button>
+                    <button
+                      onClick={() => setStreaking(d)}
+                      className="btn-secondary btn-block details-action"
+                    >
+                      <Flame className="icon-16" />
+                      Set streak
+                    </button>
                   </div>
                 )}
               </div>
@@ -167,6 +188,164 @@ export default function Progress() {
           })}
         </div>
       )}
+
+      {/* Set-progress modal */}
+      {adjusting && (
+        <SetProgressModal
+          reader={adjusting.reader}
+          chapters={chapters}
+          currentOrderId={adjusting.currentOrderId}
+          onClose={() => setAdjusting(null)}
+          onSave={setProgress}
+        />
+      )}
+
+      {/* Set-streak modal */}
+      {streaking && (
+        <SetStreakModal
+          reader={streaking.reader}
+          onClose={() => setStreaking(null)}
+          onSave={setStreak}
+        />
+      )}
+    </div>
+  );
+}
+
+function SetProgressModal({ reader, chapters, currentOrderId, onClose, onSave }) {
+  const [orderId, setOrderId] = useState(() =>
+    currentOrderId > 0 ? String(currentOrderId) : String(chapters[0]?.orderId ?? ''),
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  const selected = chapters.find((c) => String(c.orderId) === String(orderId));
+
+  async function save() {
+    if (!orderId) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(reader.id, Number(orderId));
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Could not update progress.');
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="modal-overlay modal-bottom fade-in" onClick={onClose}>
+      <div className="modal modal-sheet slide-up" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3 className="modal-title serif">Set Progress</h3>
+          <button onClick={onClose} className="btn-ghost">
+            <X className="icon-20" />
+          </button>
+        </div>
+
+        <p className="page-sub">
+          Pick the last chapter {reader.name} read. Today&apos;s reading restarts from here.
+        </p>
+
+        <div className="stack">
+          <div>
+            <label className="field-label">Last chapter read</label>
+            <select
+              value={orderId}
+              onChange={(e) => setOrderId(e.target.value)}
+              className="input"
+              disabled={chapters.length === 0}
+            >
+              {chapters.length === 0 && <option value="">No chapters available</option>}
+              {chapters.map((chapter) => (
+                <option key={chapter.orderId} value={chapter.orderId}>
+                  {chapter.label} · Day {chapter.day}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {selected && (
+            <p className="page-sub">
+              {reader.name} will resume after {selected.label}, starting with today&apos;s reading.
+            </p>
+          )}
+
+          {error && <p className="form-error">{error}</p>}
+        </div>
+
+        <button
+          onClick={save}
+          disabled={saving || !orderId}
+          className="btn-primary btn-block btn-save"
+        >
+          {saving ? 'Saving...' : 'Save Progress'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SetStreakModal({ reader, onClose, onSave }) {
+  const [streak, setStreak] = useState(String(reader.current_streak ?? 0));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  const value = Number(streak);
+  const valid = streak !== '' && Number.isInteger(value) && value >= 0;
+
+  async function save() {
+    if (!valid) return;
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(reader.id, value);
+      onClose();
+    } catch (err) {
+      setError(err.message || 'Could not update the streak.');
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="modal-overlay modal-bottom fade-in" onClick={onClose}>
+      <div className="modal modal-sheet slide-up" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3 className="modal-title serif">Set Streak</h3>
+          <button onClick={onClose} className="btn-ghost">
+            <X className="icon-20" />
+          </button>
+        </div>
+
+        <p className="page-sub">
+          Set {reader.name}&apos;s streak by hand. It cannot go past today&apos;s plan day.
+        </p>
+
+        <div className="stack">
+          <div>
+            <label className="field-label">Streak (days)</label>
+            <input
+              type="number"
+              min="0"
+              value={streak}
+              onChange={(e) => setStreak(e.target.value)}
+              className="input"
+              placeholder="0"
+            />
+          </div>
+
+          {error && <p className="form-error">{error}</p>}
+        </div>
+
+        <button
+          onClick={save}
+          disabled={saving || !valid}
+          className="btn-primary btn-block btn-save"
+        >
+          {saving ? 'Saving...' : 'Save Streak'}
+        </button>
+      </div>
     </div>
   );
 }

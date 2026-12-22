@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Models\Group;
+use App\Models\Plan;
 use App\Models\Reader;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -12,6 +14,14 @@ class GroupController extends Controller
     public function index()
     {
         return Group::withCount('readers')->latest()->get();
+    }
+
+    /**
+     * Lightweight group list: just the id and name for pickers.
+     */
+    public function indexNames()
+    {
+        return Group::select('id', 'name')->latest()->get();
     }
 
     public function store(Request $request)
@@ -27,7 +37,37 @@ class GroupController extends Controller
 
     public function show(Group $group)
     {
-        return $group->load('readers');
+        return $this->withProgress($group->load('readers'));
+    }
+
+    public function readerGroup(Reader $reader): JsonResponse
+    {
+        $group = $reader->groups()->with('readers:id,name')->first();
+
+        if (! $group) {
+            return response()->json(null, 204);
+        }
+
+        return response()->json($this->withProgress($group));
+    }
+
+    private function withProgress(Group $group): Group
+    {
+        $plan = Plan::current();
+        $totalDays = $plan ? $plan->totalDays() : 0;
+
+        $group->readers->each(function (Reader $member) use ($plan, $totalDays) {
+            $daysDone = 0;
+
+            if ($plan && $totalDays > 0) {
+                $daysDone = min($plan->daysCompletedFor($member), $totalDays);
+            }
+
+            $member->setAttribute('days_done', $daysDone);
+            $member->setAttribute('total_days', $totalDays);
+        });
+
+        return $group;
     }
 
     public function update(Request $request, Group $group)
@@ -130,29 +170,91 @@ class GroupController extends Controller
     }
 
     /**
-     * Create the requested number of groups and randomly distribute all
-     * readers across them.
+     * Add a reader to this group. A reader can only belong to one group, so
+     * their existing membership is moved here when they already have one.
+     */
+    public function addMember(Request $request, Group $group)
+    {
+        $data = $request->validate([
+            'reader_id' => 'required|integer|exists:readers,id',
+        ]);
+
+        if ($group->readers()->whereKey($data['reader_id'])->exists()) {
+            return response(['message' => 'That reader is already in this group.'], 422);
+        }
+
+        DB::transaction(function () use ($group, $data) {
+            DB::table('members')->where('reader_id', $data['reader_id'])->delete();
+
+            $group->readers()->attach($data['reader_id']);
+        });
+
+        return response($group->load('readers'), 201);
+    }
+
+    /**
+     * Remove a reader from this group. The reader itself is kept; only the
+     * group membership is dropped.
+     */
+    public function removeMember(Group $group, Reader $reader)
+    {
+        if (! $group->readers()->whereKey($reader->id)->exists()) {
+            return response(['message' => 'That reader is not in this group.'], 422);
+        }
+
+        $group->readers()->detach($reader->id);
+
+        return response(null, 204);
+    }
+
+    /**
+     * Create enough groups to hold the requested number of readers each, then
+     * hand all church-member readers out evenly.
+     *
+     * Readers are ranked by progress first, strongest to weakest, and dealt
+     * with a snake draft so every group ends up with a fair mix of stronger
+     * and weaker readers and even sizes.
      */
     public function assignRandom(Request $request)
     {
         $data = $request->validate([
-            'count' => 'required|integer|min:1|max:50',
+            'members_per_group' => 'required|integer|min:1|max:500',
         ]);
 
-        $readers = Reader::all();
+        $readers = Reader::where('is_church_member', true)->get();
 
         if ($readers->isEmpty()) {
             return response(['message' => 'There are no readers to assign to groups yet.'], 422);
         }
 
-        DB::transaction(function () use ($data, $readers) {
-            $groups = collect(range(1, $data['count']))
+        $groupCount = (int) ceil($readers->count() / $data['members_per_group']);
+
+        // Rank by how far each reader has got, best first. PHP keeps the
+        // original (name/id) order for equal progress, so the result is
+        // stable when there is no plan or nobody has read yet.
+        $plan = Plan::current();
+
+        $ranked = $readers
+            ->sortByDesc(fn (Reader $reader) => $plan ? $plan->daysCompletedFor($reader) : 0)
+            ->values();
+
+        DB::transaction(function () use ($groupCount, $ranked) {
+            $groups = collect(range(1, $groupCount))
                 ->map(fn ($n) => Group::create(['name' => 'Group '.$n]));
 
-            // Shuffle once, then deal readers round-robin so the groups
-            // end up random but evenly sized.
-            $readers->shuffle()->values()->each(function ($reader, $index) use ($groups) {
-                $groups[$index % $groups->count()]->readers()->attach($reader->id);
+            // Snake draft: strongest first, then reverse the order each round
+            // so the best and weakest readers are spread across all groups.
+            $groupTotal = $groups->count();
+
+            $ranked->each(function (Reader $reader, int $index) use ($groups, $groupTotal) {
+                $round = intdiv($index, $groupTotal);
+                $slot = $index % $groupTotal;
+
+                if ($round % 2 === 1) {
+                    $slot = $groupTotal - 1 - $slot;
+                }
+
+                $groups[$slot]->readers()->attach($reader->id);
             });
         });
 

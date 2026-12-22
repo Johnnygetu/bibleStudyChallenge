@@ -250,6 +250,22 @@
   line-height: 1.45;
 }
 
+.reading-card__add-chapter {
+  display: block;
+  margin: 1rem 0 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--primary-600);
+  cursor: pointer;
+}
+
+.reading-card__add-chapter:active {
+  opacity: 0.6;
+}
+
 .reading-card__save {
   width: 100%;
   margin-top: 1.25rem;
@@ -304,7 +320,7 @@
 }
 
 .chapter-group__title {
-  font-family: var(--font-serif);
+  font-family: var(--font-amharic);
   font-weight: 500;
   color: var(--ink-100);
 }
@@ -391,6 +407,7 @@
 }
 
 .chapter-toggle__label {
+  font-family: var(--font-amharic);
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--ink-200);
@@ -472,6 +489,7 @@
 }
 
 .quiz-item__question {
+  font-family: var(--font-amharic);
   font-size: 0.875rem;
   font-weight: 500;
   color: var(--ink-200);
@@ -494,6 +512,7 @@
   padding: 0.75rem;
   border-radius: 0.75rem;
   border: 1px solid rgba(229, 229, 229, 0.5);
+  font-family: var(--font-amharic);
   font-size: 0.875rem;
   transition: all 0.15s ease;
   display: flex;

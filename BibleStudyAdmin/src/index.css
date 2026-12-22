@@ -1,5 +1,14 @@
 @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
 
+/* Amharic scripture/questions font. Bold headline cut added under src/assets. */
+@font-face {
+  font-family: 'Nokia Pure Headline';
+  src: url('./assets/nokia-pure-headline-bd.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* ============================================================
    Design tokens (ported from the previous Tailwind palette)
    ============================================================ */
@@ -41,6 +50,8 @@
 
   --font-serif: 'Cormorant Garamond', Georgia, serif;
   --font-sans: 'Inter', system-ui, sans-serif;
+  /* Used only for Amharic question and option text. */
+  --font-amharic: 'Nokia Pure Headline', var(--font-serif), system-ui, sans-serif;
 }
 
 /* ============================================================
@@ -225,6 +236,64 @@ ol {
   max-width: 28rem;
   margin: 0 auto;
   position: relative;
+}
+
+.access-state {
+  min-height: 100vh;
+  min-height: 100dvh;
+  max-width: 28rem;
+  margin-inline: auto;
+  padding: max(2rem, env(safe-area-inset-top)) 1.5rem max(2rem, env(safe-area-inset-bottom));
+  display: grid;
+  place-items: center;
+  background: var(--ink-950);
+  text-align: center;
+}
+
+.access-content {
+  width: min(100%, 24rem);
+}
+
+.access-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  margin-bottom: 3.5rem;
+  text-align: start;
+}
+
+.access-symbol {
+  width: 3.75rem;
+  height: 3.75rem;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 1.5rem;
+  border-radius: 1rem;
+  background: var(--primary-50);
+  color: var(--primary-400);
+}
+
+.access-title {
+  margin: 0 0 0.875rem;
+  color: var(--primary-400);
+  font-family: var(--font-serif);
+  font-size: clamp(2rem, 8vw, 2.5rem);
+  font-weight: 600;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.access-message {
+  max-width: 30ch;
+  margin: 0 auto;
+  color: var(--ink-400);
+  font-size: 1rem;
+  line-height: 1.65;
+}
+
+.access-state > .access-message {
+  align-self: center;
 }
 
 .app-header {
@@ -689,6 +758,16 @@ ol {
   width: 100%;
 }
 
+/* Dashboard: full-width shortcut buttons under the KPI stat cards. */
+.dashboard-posts-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.875rem;
+  font-size: 0.9375rem;
+}
+
 .btn-save {
   margin-top: 1.5rem;
   padding-top: 0.875rem;
@@ -920,6 +999,84 @@ ol {
   border-color: var(--ink-600);
 }
 
+.badge-member {
+  background: rgba(47, 158, 68, 0.1);
+  color: var(--success-600);
+  border-color: rgba(47, 158, 68, 0.2);
+}
+
+.badge-not-member {
+  background: rgba(232, 89, 12, 0.1);
+  color: var(--ember-600);
+  border-color: rgba(232, 89, 12, 0.25);
+}
+
+.badge-unknown {
+  background: rgba(229, 229, 229, 0.5);
+  color: var(--ink-500);
+  border-color: var(--ink-600);
+}
+
+/* ============================================================
+   Toast (transient result messages)
+   ============================================================ */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 5.25rem;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: calc(100% - 2.5rem);
+  max-width: 23.5rem;
+  padding: 0.6875rem 0.625rem 0.6875rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid transparent;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.12), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  animation: slideUp 0.25s ease-out;
+}
+
+.toast-text {
+  flex: 1;
+}
+
+.toast--success {
+  background: rgba(47, 158, 68, 0.12);
+  border-color: rgba(47, 158, 68, 0.35);
+  color: var(--success-600);
+}
+
+.toast--muted {
+  background: rgba(2, 41, 66, 0.06);
+  border-color: rgba(2, 41, 66, 0.18);
+  color: var(--primary-600);
+}
+
+.toast--error {
+  background: rgba(224, 49, 49, 0.1);
+  border-color: rgba(224, 49, 49, 0.35);
+  color: var(--danger-600);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+
+/* Bulk membership check: a small centered card with a progress bar. */
+.modal-progress {
+  text-align: center;
+}
+
+.modal-progress .progress-track {
+  margin-top: 1.25rem;
+}
+
 .pill {
   display: flex;
   align-items: center;
@@ -962,8 +1119,21 @@ ol {
   flex-shrink: 0;
 }
 
+.pill-progress {
+  display: inline-flex;
+  width: fit-content;
+  margin-top: 0.25rem;
+  background: rgba(1, 30, 48, 0.08);
+  color: var(--primary-300);
+  flex-shrink: 0;
+}
+
 .btn-leader-on {
   color: var(--amber-500);
+}
+
+.btn-danger-ghost {
+  color: var(--danger-500);
 }
 
 /* ============================================================
@@ -1328,6 +1498,10 @@ ol {
   margin-top: 0.5rem;
 }
 
+.details-action {
+  margin-top: 0.75rem;
+}
+
 /* ============================================================
    Progress bar / ring / avatar / skeleton / error
    ============================================================ */
@@ -1670,6 +1844,7 @@ img.avatar {
 }
 
 .q-text {
+  font-family: var(--font-amharic);
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--ink-100);
@@ -1778,6 +1953,7 @@ img.avatar {
 }
 
 .q-opt-text {
+  font-family: var(--font-amharic);
   flex: 1;
 }
 

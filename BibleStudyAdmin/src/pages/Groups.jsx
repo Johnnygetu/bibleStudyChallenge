@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { X, Users, ChevronLeft, ChevronRight, AlertCircle, ArrowLeftRight, Crown } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { X, Users, ChevronLeft, ChevronRight, AlertCircle, ArrowLeftRight, Crown, Trash2, TrendingUp } from 'lucide-react';
 import { Avatar, ErrorState, ReaderSkeletonList } from '@/components/ui';
 import { useGroupsContext } from '@/context/GroupsContext';
 
@@ -19,6 +19,11 @@ export default function Groups() {
   const [showAssign, setShowAssign] = useState(false);
   const [swapTarget, setSwapTarget] = useState(null); // member being moved
   const [leaderTarget, setLeaderTarget] = useState(null); // member to promote/demote
+  const [deleteTarget, setDeleteTarget] = useState(null); // member to remove from the group
+
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   // Detail view: one group and its members
   if (selectedId) {
@@ -79,6 +84,12 @@ export default function Groups() {
                       )}
                     </div>
                     <p className="row-sub truncate">{member.phone_number || 'No phone'}</p>
+                    {member.total_days > 0 && (
+                      <span className="pill-xs pill-progress">
+                        <TrendingUp className="icon-10" />
+                        Progress {member.days_done} of {member.total_days}
+                      </span>
+                    )}
                   </div>
                   <button
                     onClick={() => setLeaderTarget(member)}
@@ -102,6 +113,14 @@ export default function Groups() {
                       <ArrowLeftRight className="icon-20" />
                     </button>
                   )}
+                  <button
+                    onClick={() => setDeleteTarget(member)}
+                    className="btn-ghost btn-danger-ghost"
+                    aria-label={`Remove ${member.name} from the group`}
+                    title="Remove from group"
+                  >
+                    <Trash2 className="icon-20" />
+                  </button>
                 </div>
               );
             })}
@@ -113,6 +132,9 @@ export default function Groups() {
         )}
         {leaderTarget && (
           <LeaderConfirm member={leaderTarget} onClose={() => setLeaderTarget(null)} />
+        )}
+        {deleteTarget && (
+          <DeleteMemberConfirm member={deleteTarget} onClose={() => setDeleteTarget(null)} />
         )}
       </div>
     );
@@ -147,7 +169,7 @@ export default function Groups() {
             <Users className="icon-32 empty-glyph" />
           </div>
           <p className="empty-title">No groups yet</p>
-          <p className="empty-sub">Tap Assign Members to split your readers into groups randomly</p>
+          <p className="empty-sub">Tap Assign Members to split your readers into balanced groups</p>
           <button
             onClick={() => setShowAssign(true)}
             className="btn-primary btn-compact"
@@ -331,23 +353,81 @@ function LeaderConfirm({ member, onClose }) {
   );
 }
 
-function AssignForm({ onClose }) {
-  const { assignMembers } = useGroupsContext();
-  const [count, setCount] = useState('');
+// Remove a member from the open group. The reader is kept; only their
+// group membership is dropped.
+function DeleteMemberConfirm({ member, onClose }) {
+  const { groupDetail, removeMember } = useGroupsContext();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function remove() {
+    setSaving(true);
+    setError('');
+    try {
+      await removeMember({ groupId: groupDetail.id, readerId: member.id });
+      onClose();
+    } catch (err) {
+      console.error('Failed to remove member:', err);
+      setError(err.message || 'Failed to remove this member.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="modal-overlay fade-in" onClick={onClose}>
+      <div className="modal scale-in" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h3 className="modal-title serif">Remove Member</h3>
+          <button onClick={onClose} className="btn-ghost">
+            <X className="icon-20" />
+          </button>
+        </div>
+
+        {error && (
+          <div className="form-error">
+            <AlertCircle className="icon-16 form-error-icon" />
+            {error}
+          </div>
+        )}
+
+        <div className="stack">
+          <p className="assign-hint">
+            {member.name} will be removed from {groupDetail?.name}. The reader is not deleted — they
+            just leave this group.
+          </p>
+          <button
+            onClick={remove}
+            disabled={saving}
+            className="btn-primary btn-block btn-save btn-danger"
+          >
+            {saving ? 'Removing...' : 'Remove Member'}
+          </button>
+          <button onClick={onClose} disabled={saving} className="btn-ghost btn-block">
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AssignForm({ onClose }) {  const { assignMembers } = useGroupsContext();
+  const [membersPerGroup, setMembersPerGroup] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   async function save() {
-    const n = Number(count);
+    const n = Number(membersPerGroup);
     if (!Number.isInteger(n) || n < 1) {
-      setError('Enter a whole number of groups (1 or more).');
+      setError('Enter a whole number of members per group (1 or more).');
       return;
     }
     setSaving(true);
     setError('');
 
     try {
-      await assignMembers({ count: n });
+      await assignMembers({ membersPerGroup: n });
       onClose();
     } catch (err) {
       console.error('Failed to assign members:', err);
@@ -379,18 +459,21 @@ function AssignForm({ onClose }) {
 
         <div className="stack">
           <div>
-            <label className="field-label">How many groups?</label>
+            <label className="field-label">Members per group</label>
             <input
               type="number"
               min={1}
-              max={50}
-              value={count}
-              onChange={(e) => setCount(e.target.value)}
-              placeholder="e.g. 4"
+              max={500}
+              value={membersPerGroup}
+              onChange={(e) => setMembersPerGroup(e.target.value)}
+              placeholder="e.g. 8"
               className="input"
             />
           </div>
-          <p className="assign-hint">Readers will be distributed randomly across the groups.</p>
+          <p className="assign-hint">
+            Enough groups will be created to hold that many readers each, and readers will be
+            spread evenly by progress so every group gets a fair mix.
+          </p>
         </div>
 
         <button

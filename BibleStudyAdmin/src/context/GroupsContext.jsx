@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useState } from 'react';
 
 import { apiUrl } from '@/context/apiUrl';
 
@@ -31,10 +31,6 @@ export function GroupsProvider({ children }) {
     }
   }, []);
 
-  useEffect(() => {
-    reload();
-  }, [reload]);
-
   // Create a group. Throws so the form can show why it failed.
   const addGroup = useCallback(async ({ name }) => {
     const response = await fetch(`${apiUrl}/groups`, {
@@ -52,15 +48,34 @@ export function GroupsProvider({ children }) {
     await reload();
   }, [reload]);
 
-  // Create `count` groups and randomly distribute all readers across them.
-  const assignMembers = useCallback(async ({ count }) => {
+  // Create as many groups as needed to hold `membersPerGroup` readers each,
+  // then randomly distribute all readers across them.
+  const assignMembers = useCallback(async ({ membersPerGroup }) => {
     const response = await fetch(`${apiUrl}/groups/assign-random`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify({ count }),
+      body: JSON.stringify({ members_per_group: membersPerGroup }),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.message || `The server responded with ${response.status}.`);
+    }
+    await reload();
+  }, [reload]);
+
+  // Put a reader into a group. A reader only belongs to one group, so the
+  // server moves them out of any group they were already in.
+  const addMember = useCallback(async ({ groupId, readerId }) => {
+    const response = await fetch(`${apiUrl}/groups/${groupId}/members`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ reader_id: readerId }),
     });
     if (!response.ok) {
       const body = await response.json().catch(() => null);
@@ -147,6 +162,20 @@ export function GroupsProvider({ children }) {
     await openGroup(groupId);
   }, [openGroup]);
 
+  // Remove a reader from the open group, then refresh the list and detail.
+  const removeMember = useCallback(async ({ groupId, readerId }) => {
+    const response = await fetch(`${apiUrl}/groups/${groupId}/members/${readerId}`, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw new Error(body?.message || `The server responded with ${response.status}.`);
+    }
+    await reload();
+    await openGroup(groupId);
+  }, [reload, openGroup]);
+
   const closeGroup = useCallback(() => {
     setSelectedId(null);
     setGroupDetail(null);
@@ -160,8 +189,10 @@ export function GroupsProvider({ children }) {
     reload,
     addGroup,
     assignMembers,
+    addMember,
     swapMember,
     setLeader,
+    removeMember,
     deleteGroup,
     selectedId,
     groupDetail,
