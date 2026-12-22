@@ -21,22 +21,25 @@ class ProcessingDateOverride
     public function handle(Request $request, Closure $next)
     {
         $dateParam = $request->query('processing_date');
+        $previousTestNow = Carbon::getTestNow();
+        $overrodeClock = false;
 
         if ($dateParam) {
             try {
                 $fakeNow = Carbon::parse($dateParam)->startOfDay()->setTimeFrom(Carbon::now());
                 Carbon::setTestNow($fakeNow);
+                $overrodeClock = true;
             } catch (\Exception $e) {
                 // Silently ignore malformed dates — fall through to real time.
             }
         }
 
-        $response = $next($request);
-
-        // Always clear after the request so the real clock resumes for the
-        // next request in long-running servers (Octane, tests, etc.).
-        Carbon::setTestNow();
-
-        return $response;
+        try {
+            return $next($request);
+        } finally {
+            if ($overrodeClock) {
+                Carbon::setTestNow($previousTestNow);
+            }
+        }
     }
 }

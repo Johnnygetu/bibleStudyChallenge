@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Plan;
 use App\Models\Reader;
+use App\Services\PlanPauseNotifier;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
@@ -24,7 +25,7 @@ class DailyReadingBroadcastController extends Controller
      * Protect it with TELEGRAM_BROADCAST_TOKEN when it is reachable from the
      * open internet — the route has no other authentication.
      */
-    public function __invoke(Request $request): JsonResponse
+    public function __invoke(Request $request, PlanPauseNotifier $pauseNotifier): JsonResponse
     {
         $broadcastToken = config('services.telegram.broadcast_token');
 
@@ -37,6 +38,9 @@ class DailyReadingBroadcastController extends Controller
         if (! $plan) {
             return response()->json(['ok' => false, 'error' => 'no plan configured'], 404);
         }
+
+        $pauseNotifications = $pauseNotifier->retryPendingForPlan($plan);
+        $planIsPaused = $plan->isPaused();
 
         $botToken = config('services.telegram.bot_token')
             ?? env('TELEGRAM_BOT_TOKEN');
@@ -67,7 +71,7 @@ class DailyReadingBroadcastController extends Controller
         $results = [];
 
         foreach ($reachable as $reader) {
-            $daily = $plan->dailyReadingsFor($reader);
+            $daily = $plan->dailyReadingsFor($reader, $planIsPaused);
             $readings = $daily['readings'];
 
             if (! $daily['has_started']) {
@@ -79,7 +83,11 @@ class DailyReadingBroadcastController extends Controller
 
             if (count($readings) === 0) {
                 $skipped++;
-                $results[] = ['reader_id' => $reader->id, 'name' => $reader->name, 'status' => 'nothing_to_read'];
+                $results[] = [
+                    'reader_id' => $reader->id,
+                    'name' => $reader->name,
+                    'status' => $planIsPaused ? 'up_to_date_while_plan_paused' : 'nothing_to_read',
+                ];
 
                 continue;
             }
@@ -156,10 +164,11 @@ class DailyReadingBroadcastController extends Controller
             'skipped' => $skipped,
             'failed' => $failed,
             'without_chat_id' => $withoutChatId,
+            'pause_notifications' => $pauseNotifications,
         ]);
 
         return response()->json([
-            'ok' => $failed === 0,
+            'ok' => $failed === 0 && $pauseNotifications['failed'] === 0,
             'plan_id' => $plan->id,
             'plan_name' => $plan->name,
             'date' => today()->toDateString(),
@@ -168,6 +177,7 @@ class DailyReadingBroadcastController extends Controller
             'sent' => $sent,
             'skipped' => $skipped,
             'failed' => $failed,
+            'pause_notifications' => $pauseNotifications,
             'results' => $results,
         ]);
     }

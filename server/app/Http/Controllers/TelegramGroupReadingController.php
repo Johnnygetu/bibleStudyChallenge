@@ -32,6 +32,23 @@ class TelegramGroupReadingController extends Controller
             return response()->json(['ok' => false, 'error' => 'invalid broadcast token'], 401);
         }
 
+        $plan = Plan::current();
+
+        if (! $plan) {
+            return response()->json(['ok' => false, 'error' => 'no plan configured'], 404);
+        }
+
+        if ($plan->isPaused()) {
+            return response()->json([
+                'ok' => true,
+                'sent' => false,
+                'plan_id' => $plan->id,
+                'date' => today()->toDateString(),
+                'current_day' => $plan->elapsedReadingDays(),
+                'reason' => 'the plan is paused',
+            ]);
+        }
+
         $chatId = config('services.telegram.group_chat_id')
             ?? env('TELEGRAM_GROUP_CHAT_ID');
 
@@ -50,12 +67,6 @@ class TelegramGroupReadingController extends Controller
             return response()->json(['ok' => false, 'error' => 'bot token not configured'], 500);
         }
 
-        $plan = Plan::current();
-
-        if (! $plan) {
-            return response()->json(['ok' => false, 'error' => 'no plan configured'], 404);
-        }
-
         $schedule = $plan->getSchedule();
 
         if ($schedule === []) {
@@ -72,7 +83,10 @@ class TelegramGroupReadingController extends Controller
         // Same day arithmetic as the plan's lag logic: day 1 is the plan's
         // starting day, so a plan that has not started yet has no reading and
         // one that has run out of days has nothing left to announce.
-        $dayNumber = (int) $plan->starting_day->startOfDay()->diffInDays(now()->startOfDay()) + 1;
+        $dayNumber = $plan->elapsedReadingDays();
+        $daysUntilStart = max(0, (int) round(
+            ($plan->starting_day->startOfDay()->getTimestamp() - now()->startOfDay()->getTimestamp()) / 86400
+        ));
 
         if ($dayNumber < 1) {
             return response()->json([
@@ -82,7 +96,7 @@ class TelegramGroupReadingController extends Controller
                 'plan_id' => $plan->id,
                 'date' => today()->toDateString(),
                 'reason' => 'the plan has not started yet',
-                'days_until_start' => abs($dayNumber - 1),
+                'days_until_start' => $daysUntilStart,
             ]);
         }
 

@@ -1,10 +1,21 @@
 import { useEffect } from 'react';
-import { Users, TrendingUp, HelpCircle, AlertTriangle, BookOpen, UsersRound, MessageSquare, Bell } from 'lucide-react';
+import { Users, TrendingUp, HelpCircle, AlertTriangle, BookOpen, UsersRound, MessageSquare, Bell, Pause, Play } from 'lucide-react';
 import { Skeleton, ErrorState } from '@/components/ui';
 import { useDashboardContext } from '@/context/DashboardContext';
 
 export default function Dashboard({ onNavigate }) {
-  const { stats, currentWeek, totalWeeks, loading, error, reload } = useDashboardContext();
+  const {
+    stats,
+    currentWeek,
+    totalWeeks,
+    plan,
+    pauseSaving,
+    pauseError,
+    setPlanPaused,
+    loading,
+    error,
+    reload,
+  } = useDashboardContext();
 
   useEffect(() => {
     reload();

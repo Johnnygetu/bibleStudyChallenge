@@ -275,142 +275,7 @@ class ReaderController extends Controller
      */
     public function dailyReadings(Reader $reader, Plan $plan)
     {
-        $baseLimit = (int) $plan->daily_verse_limit;
-
-        // Calculate lag based on yesterday's progress. This ensures the daily readings
-        // stay perfectly fixed for the entire calendar day, even if they save progress.
-        $lagData = $plan->lagFor($reader, false);
-
-        $isCatchUpMode = $lagData['is_lagging'];
-        $targetOrderId = $isCatchUpMode ? $lagData['target_order_id'] : null;
-        $extraVersesAdded = 0;
-
-        $startAfterOrderId = $lagData['actual_order_id'];
-
-        // Get the absolute latest progress so we know which of today's chapters are already checked off
-        $currentStudy = $reader->studyDays()->newestPosition()->first();
-        $currentOrderId = 0;
-        if ($currentStudy) {
-            $currentOrder = Order::where('plan_id', $plan->id)
-                ->where('chapter_id', $currentStudy->last_studied_chapter_id)
-                ->first();
-            if ($currentOrder) {
-                $currentOrderId = $currentOrder->id;
-            }
-        }
-
-        $upcoming = Order::where('plan_id', $plan->id)
-            ->where('id', '>', $startAfterOrderId)
-            ->orderBy('id')
-            ->with('chapter')
-            ->get();
-
-        $versesUsed = 0;
-        $readings = [];
-        $bonusOrder = null;
-
-        foreach ($upcoming as $order) {
-            $chapter = $order->chapter;
-            $verseCount = $chapter->num_verses;
-
-            $readings[] = [
-                'order_id' => $order->id,
-                'chapter_id' => $chapter->id,
-                'book' => $chapter->book,
-                'chapter_number' => $chapter->chapter_number,
-                'num_verses' => $verseCount,
-                'is_completed' => $order->id <= $currentOrderId,
-            ];
-
-            $versesUsed += $verseCount;
-
-            // Finish the chapter that reaches or crosses today's base limit, then
-            // stop so no second over-limit chapter is added.
-            if ($versesUsed >= $baseLimit) {
-                break;
-            }
-        }
-
-        // Constant catch-up: exactly one extra whole chapter beyond the normal day.
-        // $upcoming->get(count($readings)) is the next order after the day's last
-        // chapter, because the loop added upcoming[0..n-1] in order.
-        if ($isCatchUpMode) {
-            $bonusOrder = $upcoming->get(count($readings));
-
-            if ($bonusOrder) {
-                $chapter = $bonusOrder->chapter;
-
-                $readings[] = [
-                    'order_id' => $bonusOrder->id,
-                    'chapter_id' => $chapter->id,
-                    'book' => $chapter->book,
-                    'chapter_number' => $chapter->chapter_number,
-                    'num_verses' => $chapter->num_verses,
-                    'is_completed' => $bonusOrder->id <= $currentOrderId,
-                ];
-
-                $versesUsed += $chapter->num_verses;
-            }
-        }
-
-        // A lagging reader never reads past the group's last chapter for today.
-        if ($isCatchUpMode) {
-            $readings = array_values(array_filter(
-                $readings,
-                fn (array $reading): bool => $reading['order_id'] <= $targetOrderId,
-            ));
-
-            $versesUsed = array_sum(array_column($readings, 'num_verses'));
-            $extraVersesAdded = ($bonusOrder && $bonusOrder->id <= $targetOrderId)
-                ? $bonusOrder->chapter->num_verses
-                : 0;
-        }
-
-        $dynamicLimit = $baseLimit + $extraVersesAdded;
-
-        // Day and streak numbers for the reader-facing UI
-        $totalDays = count($plan->getSchedule());
-        $elapsedDayNumber = $lagData['current_day_number'] ?? 1;
-        // Never report a day beyond the plan's length.
-        $currentDayNumber = min($elapsedDayNumber, $totalDays);
-
-        // Start-date info so the reader app can show an "X days left" countdown
-        // while the plan's starting_day is still in the future.
-        $daysUntilStart = (int) round(
-            ($plan->starting_day->startOfDay()->getTimestamp() - now()->startOfDay()->getTimestamp()) / 86400
-        );
-        $daysUntilStart = max(0, $daysUntilStart);
-
-        $latestStreak = $reader->streaks()->latest('id')->first();
-        $currentStreak = $latestStreak?->count ?? 0;
-        $bestStreak = $reader->streaks()->max('count') ?? 0;
-
-        // Whether today's quiz has already been handed in. The reader app hides
-        // the quiz once it has, so it needs the answer on load rather than only
-        // in the session that submitted.
-        $hasSubmittedQuizToday = Score::where('reader_id', $reader->id)
-            ->whereDate('created_at', today())
-            ->exists();
-
-        return response([
-            'reader_id' => $reader->id,
-            'plan_id' => $plan->id,
-            'base_verse_limit' => $baseLimit,
-            'dynamic_verse_limit' => $dynamicLimit,
-            'is_catch_up_mode' => $isCatchUpMode,
-            'extra_verses_added' => $extraVersesAdded,
-            'verses_assigned' => $versesUsed,
-            'chapters_count' => count($readings),
-            'current_day' => $currentDayNumber,
-            'total_days' => $totalDays,
-            'starting_day' => $plan->starting_day->toDateString(),
-            'days_until_start' => $daysUntilStart,
-            'has_started' => $daysUntilStart === 0,
-            'current_streak' => $currentStreak,
-            'best_streak' => max($currentStreak, $bestStreak),
-            'has_submitted_quiz_today' => $hasSubmittedQuizToday,
-            'readings' => $readings,
-        ]);
+        return response()->json($plan->dailyReadingsFor($reader));
     }
 
     /**
@@ -426,7 +291,8 @@ class ReaderController extends Controller
 
         // Work out which plan day we are on, then take that day's last chapter.
         // A client already holding it, or past it, has nothing more to add.
-        $dayLag = $plan->lagFor($reader, false);
+        $isPaused = $plan->isPaused();
+        $dayLag = $plan->lagFor($reader, $isPaused);
         $lastOrderId = (int) ($dayLag['target_order_id'] ?? 0);
 
         Log::info('next-reading', [
@@ -489,6 +355,25 @@ class ReaderController extends Controller
         $data = $request->validate([
             'chapter_id' => 'required|exists:book_chapters,id',
         ]);
+
+        if ($plan->isPaused()) {
+            $assignedChapterIds = array_column(
+                $plan->dailyReadingsFor($reader, true)['readings'],
+                'chapter_id',
+            );
+            $currentChapterId = $reader->studyDays()
+                ->newestPosition()
+                ->value('last_studied_chapter_id');
+
+            if (
+                ! in_array((int) $data['chapter_id'], $assignedChapterIds, true)
+                && (int) $data['chapter_id'] !== (int) $currentChapterId
+            ) {
+                throw ValidationException::withMessages([
+                    'chapter_id' => 'Only chapters assigned for catch-up during the plan pause can be saved.',
+                ]);
+            }
+        }
 
         $studyDay = $reader->studyDays()->whereDate('created_at', today())->first();
 

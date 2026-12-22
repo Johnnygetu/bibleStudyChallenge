@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Models\BookChapter;
 use App\Models\Order;
 use App\Models\Plan;
+use App\Models\PlanPauseDelivery;
 use App\Models\Reader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class PlanPauseTest extends TestCase
@@ -101,6 +103,142 @@ class PlanPauseTest extends TestCase
             ->assertJsonValidationErrors('paused');
 
         $this->assertSame(0, $plan->pauses()->count());
+    }
+
+    public function test_pause_and_resume_notifications_are_sent_once_per_recipient(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-20'));
+        config([
+            'services.telegram.bot_token' => 'test-token',
+            'services.telegram.group_chat_id' => '-1001234567890',
+        ]);
+        $plan = $this->makePlan(now()->subDays(10)->toDateString());
+        $reader = Reader::create([
+            'name' => 'Jane Doe',
+            'phone_number' => '+251911111111',
+            'chat_id' => '900000011',
+        ]);
+
+        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true], 200)]);
+        $url = "/api/plans/{$plan->id}/pause";
+
+        $this->patchJson($url, ['paused' => true])
+            ->assertOk()
+            ->assertJsonPath('notifications.sent', 2)
+            ->assertJsonPath('notifications.failed', 0);
+
+        $this->patchJson($url, ['paused' => true])
+            ->assertOk()
+            ->assertJsonPath('notifications.sent', 0);
+
+        $this->patchJson($url, ['paused' => false])
+            ->assertOk()
+            ->assertJsonPath('notifications.sent', 2);
+
+        $this->patchJson($url, ['paused' => false])
+            ->assertOk()
+            ->assertJsonPath('notifications.sent', 0);
+
+        $this->assertSame(2, PlanPauseDelivery::where('recipient_key', (string) $reader->id)->count());
+        $this->assertSame(2, PlanPauseDelivery::where('recipient_key', (string) $reader->id)->where('status', 'sent')->count());
+        $this->assertSame(2, PlanPauseDelivery::where('recipient_type', 'group')->count());
+        Http::assertSentCount(4);
+        Http::assertSent(fn ($request) => $request['chat_id'] === '-1001234567890'
+            && str_contains($request['text'], 'reading plan is paused'));
+    }
+
+    public function test_failed_pause_notification_is_retried_without_resending_successes(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-20'));
+        config([
+            'services.telegram.bot_token' => 'test-token',
+            'services.telegram.group_chat_id' => null,
+        ]);
+        $plan = $this->makePlan(now()->subDays(10)->toDateString());
+        $reader = Reader::create([
+            'name' => 'Jane Doe',
+            'phone_number' => '+251911111111',
+            'chat_id' => '900000011',
+        ]);
+        Http::fake([
+            'api.telegram.org/*' => Http::sequence()
+                ->push(['ok' => false], 400)
+                ->push(['ok' => true], 200),
+        ]);
+
+        $url = "/api/plans/{$plan->id}/pause";
+        $this->patchJson($url, ['paused' => true])
+            ->assertOk()
+            ->assertJsonPath('notifications.failed', 1);
+
+        $this->patchJson($url, ['paused' => true])
+            ->assertOk()
+            ->assertJsonPath('notifications.sent', 1)
+            ->assertJsonPath('notifications.failed', 0);
+
+        $delivery = PlanPauseDelivery::where('recipient_key', (string) $reader->id)->firstOrFail();
+        $this->assertSame('sent', $delivery->status);
+        $this->assertSame(2, $delivery->attempts);
+        Http::assertSentCount(2);
+    }
+
+    public function test_paused_readings_stop_when_a_catching_up_reader_reaches_the_frozen_day(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-20'));
+        $plan = $this->makePlan(now()->subDays(2)->toDateString(), 100);
+        $orders = collect();
+
+        foreach (range(1, 5) as $chapterNumber) {
+            $chapter = BookChapter::create([
+                'book' => 'Genesis',
+                'chapter_number' => $chapterNumber,
+                'num_verses' => 60,
+            ]);
+            $orders->push(Order::create([
+                'plan_id' => $plan->id,
+                'chapter_id' => $chapter->id,
+            ]));
+        }
+
+        $behind = Reader::create([
+            'name' => 'Behind',
+            'phone_number' => '+251911111111',
+        ]);
+        $onTrack = Reader::create([
+            'name' => 'On Track',
+            'phone_number' => '+251922222222',
+        ]);
+        $behind->studyDays()->create(['last_studied_chapter_id' => $orders[1]->chapter_id]);
+        $onTrack->studyDays()->create(['last_studied_chapter_id' => $orders[3]->chapter_id]);
+        $plan->pauses()->create(['start_date' => today()->toDateString()]);
+
+        $behindUrl = "/api/readers/{$behind->id}/plans/{$plan->id}";
+        $this->getJson("{$behindUrl}/daily-readings")
+            ->assertOk()
+            ->assertJsonPath('plan_paused', true)
+            ->assertJsonPath('is_catch_up_mode', true)
+            ->assertJsonPath('chapters_count', 2);
+
+        $this->getJson("/api/readers/{$onTrack->id}/plans/{$plan->id}/daily-readings")
+            ->assertOk()
+            ->assertJsonPath('plan_paused', true)
+            ->assertJsonPath('is_catch_up_mode', false)
+            ->assertJsonPath('chapters_count', 0);
+
+        $this->postJson("{$behindUrl}/save-progress", ['chapter_id' => $orders[4]->chapter_id])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('chapter_id');
+
+        $this->postJson("{$behindUrl}/save-progress", ['chapter_id' => $orders[3]->chapter_id])
+            ->assertOk();
+
+        $this->getJson("{$behindUrl}/daily-readings")
+            ->assertOk()
+            ->assertJsonPath('is_catch_up_mode', false)
+            ->assertJsonPath('chapters_count', 0);
+
+        $this->getJson("{$behindUrl}/next-reading?after_order_id={$orders[3]->id}")
+            ->assertUnprocessable();
     }
 
     public function test_elapsed_plan_days_exclude_all_completed_pause_days(): void

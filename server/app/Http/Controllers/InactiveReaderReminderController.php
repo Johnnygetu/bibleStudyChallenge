@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Plan;
 use App\Models\Reader;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,6 +34,16 @@ class InactiveReaderReminderController extends Controller
 
         if ($broadcastToken && ! hash_equals((string) $broadcastToken, (string) ($request->header('X-Broadcast-Token') ?? $request->input('token')))) {
             return response()->json(['ok' => false, 'error' => 'invalid broadcast token'], 401);
+        }
+
+        $plan = Plan::current();
+        if ($plan?->isPaused()) {
+            return response()->json([
+                'ok' => true,
+                'paused' => true,
+                'sent' => false,
+                'reason' => 'the plan is paused',
+            ]);
         }
 
         $botToken = config('services.telegram.bot_token')

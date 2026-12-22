@@ -37,6 +37,18 @@ function isValidSchedule(schedule) {
   );
 }
 
+function isValidPauseRanges(pauseRanges) {
+  return (
+    pauseRanges === undefined ||
+    (Array.isArray(pauseRanges) &&
+      pauseRanges.every(
+        (range) =>
+          dateKeyTimestamp(range?.start_date) !== null &&
+          (range.end_date === null || dateKeyTimestamp(range.end_date) !== null)
+      ))
+  );
+}
+
 const weekdayFormatter = new Intl.DateTimeFormat("en-US", {
   weekday: "long",
   timeZone: "UTC",
@@ -65,6 +77,7 @@ export function ThisWeekProvider({ children }) {
     reload: reloadReadings,
   } = useReadingContext();
   const [schedule, setSchedule] = useState([]);
+  const [pauseRanges, setPauseRanges] = useState([]);
   const [scheduleLoading, setScheduleLoading] = useState(true);
   const [scheduleError, setScheduleError] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -75,6 +88,7 @@ export function ThisWeekProvider({ children }) {
     async function loadSchedule() {
       if (!user?.id) {
         setSchedule([]);
+        setPauseRanges([]);
         setScheduleError(null);
         setScheduleLoading(false);
         return;
@@ -94,11 +108,18 @@ export function ThisWeekProvider({ children }) {
         if (!isValidSchedule(data?.schedule)) {
           throw new Error("The server returned an invalid reading schedule.");
         }
+        if (!isValidPauseRanges(data?.pause_ranges)) {
+          throw new Error("The server returned invalid reading plan pause dates.");
+        }
 
-        if (!cancelled) setSchedule(data.schedule);
+        if (!cancelled) {
+          setSchedule(data.schedule);
+          setPauseRanges(data.pause_ranges ?? []);
+        }
       } catch (err) {
         if (!cancelled) {
           setSchedule([]);
+          setPauseRanges([]);
           setScheduleError(getApiErrorMessage(err, apiUrl));
         }
       } finally {
@@ -126,7 +147,24 @@ export function ThisWeekProvider({ children }) {
     return Array.from({ length: 7 }, (_, index) => {
       const timestamp = mondayTimestamp + index * DAY_MS;
       const dateKey = new Date(timestamp).toISOString().slice(0, 10);
-      const planDay = Math.floor((timestamp - startTimestamp) / DAY_MS) + 1;
+      const pausedDays = pauseRanges.reduce((total, range) => {
+        const pauseStart = dateKeyTimestamp(range.start_date);
+        const pauseEnd = range.end_date ? dateKeyTimestamp(range.end_date) : timestamp;
+        if (pauseStart === null || pauseEnd === null) return total;
+
+        const overlapStart = Math.max(startTimestamp, pauseStart);
+        const overlapEnd = Math.min(timestamp, pauseEnd);
+        return overlapEnd < overlapStart
+          ? total
+          : total + Math.floor((overlapEnd - overlapStart) / DAY_MS) + 1;
+      }, 0);
+      const planDay = Math.floor((timestamp - startTimestamp) / DAY_MS) + 1 - pausedDays;
+      const isPauseDay = pauseRanges.some((range) => {
+        const pauseStart = dateKeyTimestamp(range.start_date);
+        const pauseEnd = range.end_date ? dateKeyTimestamp(range.end_date) : timestamp;
+        return pauseStart !== null && pauseEnd !== null
+          && timestamp >= pauseStart && timestamp <= pauseEnd;
+      });
       const scheduledDay = schedule.find((day) => Number(day.day) === planDay);
       const date = new Date(timestamp);
 
@@ -135,19 +173,21 @@ export function ThisWeekProvider({ children }) {
         weekday: weekdayFormatter.format(date),
         calendarDate: dateFormatter.format(date),
         isToday: dateKey === todayKey,
-        readings:
-          scheduledDay?.chapters.map(
+        readings: isPauseDay
+          ? []
+          : scheduledDay?.chapters.map(
             (chapter) => `${chapter.book} ${chapter.chapter_number}`
           ) ?? [],
-        note:
-          planDay < 1
+        note: isPauseDay
+          ? "The reading plan is paused"
+          : planDay < 1
             ? "Before the reading plan begins"
             : planDay > schedule.length
               ? "The reading plan is complete"
               : "No reading scheduled",
       };
     });
-  }, [apiMetadata?.starting_day, schedule]);
+  }, [apiMetadata?.starting_day, pauseRanges, schedule]);
 
   const weekRange = useMemo(() => {
     if (!weekDays) return "";

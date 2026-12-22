@@ -219,6 +219,64 @@ class DailyReadingBroadcastTest extends TestCase
         });
     }
 
+    public function test_during_a_pause_only_lagging_readers_receive_catch_up_readings(): void
+    {
+        $plan = $this->makeTwoDayPlan(now()->subDays(2)->toDateString());
+        $orders = Order::where('plan_id', $plan->id)->orderBy('id')->get();
+        $behind = $this->makeReader('Behind', 900000201);
+        $onTrack = $this->makeReader('On Track', 900000202);
+        $behind->studyDays()->create(['last_studied_chapter_id' => $orders[1]->chapter_id]);
+        $onTrack->studyDays()->create(['last_studied_chapter_id' => $orders[3]->chapter_id]);
+        $plan->pauses()->create(['start_date' => today()->toDateString()]);
+
+        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true], 200)]);
+
+        $this->postJson('/api/telegram/daily-readings')
+            ->assertOk()
+            ->assertJsonPath('sent', 1)
+            ->assertJsonPath('skipped', 1)
+            ->assertJsonPath('results.0.status', 'sent')
+            ->assertJsonPath('results.1.status', 'up_to_date_while_plan_paused');
+
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request['chat_id'] === $behind->chat_id
+            && str_contains($request['text'], 'Genesis 3')
+            && str_contains($request['text'], 'Genesis 4'));
+    }
+
+    public function test_daily_broadcast_retries_failed_pause_notices(): void
+    {
+        $plan = $this->makePlan();
+        $reader = $this->makeReader('Jane Doe', 900000211);
+        $lastOrder = Order::where('plan_id', $plan->id)->orderByDesc('id')->firstOrFail();
+        $reader->studyDays()->create(['last_studied_chapter_id' => $lastOrder->chapter_id]);
+        $pause = $plan->pauses()->create(['start_date' => today()->toDateString()]);
+        $pause->deliveries()->create([
+            'event' => 'paused',
+            'recipient_type' => 'reader',
+            'recipient_key' => (string) $reader->id,
+            'chat_id' => (string) $reader->chat_id,
+            'status' => 'failed',
+            'attempts' => 1,
+            'error' => 'Telegram rejected the previous attempt.',
+        ]);
+
+        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true], 200)]);
+
+        $this->postJson('/api/telegram/daily-readings')
+            ->assertOk()
+            ->assertJsonPath('pause_notifications.sent', 1)
+            ->assertJsonPath('sent', 0);
+
+        $this->assertDatabaseHas('plan_pause_deliveries', [
+            'plan_pause_id' => $pause->id,
+            'recipient_key' => (string) $reader->id,
+            'status' => 'sent',
+            'attempts' => 2,
+        ]);
+        Http::assertSentCount(1);
+    }
+
     public function test_prefers_the_started_plan_over_a_later_one_in_the_queue(): void
     {
         $startedPlan = $this->makePlan();

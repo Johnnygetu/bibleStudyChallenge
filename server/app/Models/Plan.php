@@ -36,6 +36,16 @@ class Plan extends Model
         return $this->hasMany(PlanPause::class);
     }
 
+    public function activePause(): ?PlanPause
+    {
+        return $this->pauses()->whereNull('end_date')->latest('start_date')->first();
+    }
+
+    public function isPaused(): bool
+    {
+        return $this->pauses()->whereNull('end_date')->exists();
+    }
+
     /**
      * The plan that is in effect today: the most recently started one, or the
      * newest plan when none has started yet (a challenge queued up ahead of
@@ -137,13 +147,14 @@ class Plan extends Model
      * Shared by the reader-facing endpoint and the daily Telegram broadcast
      * so both can never drift apart.
      */
-    public function dailyReadingsFor(Reader $reader): array
+    public function dailyReadingsFor(Reader $reader, ?bool $isPaused = null): array
     {
+        $isPaused ??= $this->isPaused();
         $baseLimit = (int) $this->daily_verse_limit;
 
-        // Calculate lag based on yesterday's progress. This ensures the daily readings
-        // stay perfectly fixed for the entire calendar day, even if they save progress.
-        $lagData = $this->lagFor($reader, false);
+        // During a pause, use current progress so catch-up stops as soon as the
+        // reader reaches the frozen plan day.
+        $lagData = $this->lagFor($reader, $isPaused);
 
         $isCatchUpMode = $lagData['is_lagging'];
         $targetOrderId = $isCatchUpMode ? $lagData['target_order_id'] : null;
@@ -163,11 +174,13 @@ class Plan extends Model
             }
         }
 
-        $upcoming = Order::where('plan_id', $this->id)
-            ->where('id', '>', $startAfterOrderId)
-            ->orderBy('id')
-            ->with('chapter')
-            ->get();
+        $upcoming = $isPaused && ! $isCatchUpMode
+            ? collect()
+            : Order::where('plan_id', $this->id)
+                ->where('id', '>', $startAfterOrderId)
+                ->orderBy('id')
+                ->with('chapter')
+                ->get();
 
         $versesUsed = 0;
         $readings = [];
@@ -269,6 +282,7 @@ class Plan extends Model
             'starting_day' => $this->starting_day->toDateString(),
             'days_until_start' => $daysUntilStart,
             'has_started' => $daysUntilStart === 0,
+            'plan_paused' => $isPaused,
             'current_streak' => $currentStreak,
             'best_streak' => max($currentStreak, $bestStreak),
             'has_submitted_quiz_today' => $hasSubmittedQuizToday,

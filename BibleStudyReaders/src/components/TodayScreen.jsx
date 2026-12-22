@@ -142,6 +142,14 @@ export function TodayScreen() {
           <span className="reading-card__day">Day {apiMetadata?.current_day ?? '–'} of {apiMetadata?.total_days ?? '–'}</span>
         </div>
 
+        {apiMetadata?.plan_paused && (
+          <p className="reading-card__pause">
+            {apiMetadata.is_catch_up_mode
+              ? "The plan is paused. You can continue catching up to the current plan day."
+              : "The plan is paused. New readings will resume when it restarts."}
+          </p>
+        )}
+
         {savedToday ? (
           // The save has just gone through, so the checklist is done with: the
           // progress bar and the chapter list give way to the confirmation.

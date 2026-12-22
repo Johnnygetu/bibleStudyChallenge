@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\BookChapter;
+use App\Models\Plan;
 use App\Models\Reader;
 use App\Models\StudyDay;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -128,6 +129,31 @@ class InactiveReaderReminderTest extends TestCase
             ->assertJson(['inactive_days' => 3, 'sent' => 1, 'skipped' => 0]);
 
         Http::assertSentCount(1);
+    }
+
+    public function test_suppresses_inactive_reader_reminders_while_the_plan_is_paused(): void
+    {
+        $plan = Plan::create([
+            'name' => 'Bible Challenge',
+            'no_days' => 4,
+            'starting_day' => today()->toDateString(),
+            'daily_verse_limit' => 100,
+        ]);
+        $plan->pauses()->create(['start_date' => today()->toDateString()]);
+        $reader = $this->makeReader('Jane Doe', 900000031);
+        Reader::whereKey($reader->id)->update(['created_at' => now()->subDays(10)]);
+
+        Http::fake();
+
+        $this->postJson('/api/telegram/inactive-readers')
+            ->assertOk()
+            ->assertJson([
+                'paused' => true,
+                'sent' => false,
+                'reason' => 'the plan is paused',
+            ]);
+
+        Http::assertNothingSent();
     }
 
     public function test_reports_telegram_rejections_without_stopping_the_run(): void

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Validation\ValidationException;
 
 class PlanPause extends Model
@@ -38,5 +39,10 @@ class PlanPause extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
+    }
+
+    public function deliveries(): HasMany
+    {
+        return $this->hasMany(PlanPauseDelivery::class);
     }
 }

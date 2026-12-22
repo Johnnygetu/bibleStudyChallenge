@@ -167,6 +167,42 @@ class TelegramGroupReadingTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_sends_nothing_while_the_plan_is_paused(): void
+    {
+        $plan = $this->makePlan(now()->subDays(2)->toDateString());
+        $plan->pauses()->create(['start_date' => today()->toDateString()]);
+
+        Http::fake();
+
+        $this->postJson('/api/telegram/group-reading')
+            ->assertOk()
+            ->assertJson([
+                'ok' => true,
+                'sent' => false,
+                'current_day' => 2,
+                'reason' => 'the plan is paused',
+            ]);
+
+        Http::assertNothingSent();
+    }
+
+    public function test_resumed_group_reading_uses_pause_adjusted_plan_day(): void
+    {
+        $plan = $this->makePlan(now()->subDays(2)->toDateString());
+        $plan->pauses()->create([
+            'start_date' => now()->subDay()->toDateString(),
+            'end_date' => now()->subDay()->toDateString(),
+        ]);
+
+        Http::fake(['api.telegram.org/*' => Http::response(['ok' => true], 200)]);
+
+        $this->postJson('/api/telegram/group-reading')
+            ->assertOk()
+            ->assertJsonPath('day', 2);
+
+        Http::assertSentCount(1);
+    }
+
     public function test_reports_a_missing_group_chat_id(): void
     {
         $this->makePlan(now()->toDateString());
